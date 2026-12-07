@@ -1,0 +1,201 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace HorrorAudio.Editor
+{
+    [InitializeOnLoad]
+    public static class FacilitySmoke
+    {
+        const string Key="FacilitySmoke";
+        static double next,deadline;
+        static int index;
+        static FMOD.DSP meter;
+        static float peak;
+        static FacilitySmoke(){EditorApplication.update+=Tick;}
+        public static void Start()
+        {
+            if(EditorApplication.isPlaying)throw new InvalidOperationException("Fermare Play prima del collaudo");
+            FacilityBuilder.Open();
+            SessionState.SetString(Key+"Report",DateTime.Now.ToString("O")+"\n");
+            SessionState.SetInt(Key,1);File.WriteAllText("Automation/facility-smoke.txt","RUNNING\n");
+            EditorApplication.isPlaying=true;
+        }
+        static void Check(bool ok,string label)
+        {
+            if(!ok)throw new Exception(label);
+            SessionState.SetString(Key+"Report",SessionState.GetString(Key+"Report","")+"PASS "+label+"\n");
+        }
+        static void Place(FacilityGame game,Vector3 position,Vector3 target)
+        {
+            var cc=game.player.GetComponent<CharacterController>();cc.enabled=false;game.player.transform.position=position;cc.enabled=true;
+            game.view.transform.LookAt(target);Physics.SyncTransforms();
+        }
+        static Vector3 Approach(DeviceBeacon device){return device.transform.TransformPoint(new Vector3(0,.05f,-1.65f));}
+        static void Listen(FacilityGame game)
+        {
+            Place(game,Approach(game.devices[index]),game.devices[index].transform.position+Vector3.up*1.1f);
+            FMODUnity.RuntimeManager.StudioSystem.flushCommands();
+            FMODUnity.RuntimeManager.StudioSystem.getEvent(game.devices[index].AudioEvent,out var description);
+            description.getInstanceList(out var voices);
+            if(voices.Length!=1 || voices[0].getChannelGroup(out var group)!=FMOD.RESULT.OK || group.getDSP(FMOD.CHANNELCONTROL_DSP_INDEX.FADER,out meter)!=FMOD.RESULT.OK)
+                throw new Exception("Mixer del segnale non disponibile");
+            meter.setMeteringEnabled(false,true);
+            peak=0;next=EditorApplication.timeSinceStartup+8.5;
+        }
+        static void Tick()
+        {
+            int stage=SessionState.GetInt(Key,0);
+            if(stage==0 || !EditorApplication.isPlaying || EditorApplication.isCompiling)return;
+            try
+            {
+                var game=UnityEngine.Object.FindAnyObjectByType<FacilityGame>();if(!game)return;
+                game.player.frozen=true;game.player.Capture(false);Application.runInBackground=true;
+                if(stage==1)
+                {
+                    game.TestMode=true;
+                    game.Choose(false);
+                    game.DismissControls();
+                    deadline=EditorApplication.timeSinceStartup+90;index=0;
+                    FMODUnity.RuntimeManager.CoreSystem.getMasterChannelGroup(out var group);group.getDSP(0,out meter);meter.setMeteringEnabled(false,true);
+                    next=EditorApplication.timeSinceStartup+1;SessionState.SetInt(Key,2);return;
+                }
+                if(EditorApplication.timeSinceStartup>deadline)throw new TimeoutException("Collaudo oltre 90 secondi");
+                if(meter.hasHandle())
+                {
+                    meter.getMeteringInfo(IntPtr.Zero,out FMOD.DSP_METERING_INFO info);
+                    for(int i=0;i<info.numchannels;i++)peak=Mathf.Max(peak,info.peaklevel[i]);
+                }
+                if(EditorApplication.timeSinceStartup<next)return;
+                if(stage==2)
+                {
+                    Check(game.ActivatedCount==0 && !game.Completed,"Inizio con zero sistemi attivi");
+                    Check(game.entryGates[0].FullyOpen && !game.entryGates[1].IsOpen && !game.entryGates[2].IsOpen && !game.exitGate.IsOpen,"Accessi iniziali corretti");
+                    Check(!RouteExists(game,Approach(game.devices[1])) && !RouteExists(game,Approach(game.devices[2])),"I reparti bloccati non sono raggiungibili");
+                    Check(!RouteExists(game,new Vector3(0,.05f,-7)),"Uscita fisicamente bloccata");
+                    Place(game,Approach(game.devices[1]),game.devices[1].transform.position+Vector3.up*1.1f);
+                    Check(!game.TryActivate() && game.ActivatedCount==0,"Dispositivo fuori sequenza non attivabile");
+                    Check(RouteExists(game,new Vector3(-6,0,-8)), "Officina raggiungibile dalla guardiola");
+                    Check(RouteExists(game,Approach(game.devices[0]), true), "Ventilazione raggiungibile passando per officina con accesso diretto escluso");
+                    Check(RouteExists(game,Approach(game.devices[0])),"Percorso fisico al primo dispositivo libero");
+                    Listen(game);SessionState.SetInt(Key,3);return;
+                }
+                if(stage==3)
+                {
+                    var d=game.devices[index];
+                    Check(d.AudioReady,"Segnale "+(index+1)+" inizializzato: "+d.AudioIssue);
+                    Check(d.SignalActive,"Segnale "+(index+1)+" attivo");
+                    Check(peak>0.00001f,"Segnale "+(index+1)+" udibile al mixer dedicato dopo un ciclo, picco "+peak.ToString("G4"));
+                    for(int j=0;j<3;j++)Check(game.devices[j].SignalActive==(j==index),"Stato emettitore "+(j+1)+" durante fase "+(index+1));
+                    FMODUnity.RuntimeManager.StudioSystem.getEvent(d.AudioEvent,out var description);description.getInstanceList(out var instances);
+                    Check(instances.Length==1,"Una sola istanza FMOD del segnale "+(index+1));
+                    instances[0].getPlaybackState(out var state);Check(state==FMOD.Studio.PLAYBACK_STATE.PLAYING,"Loop "+(index+1)+" ancora attivo");
+                    instances[0].get3DAttributes(out var attributes);
+                    Check(Vector3.Distance(new Vector3(attributes.position.x,attributes.position.y,attributes.position.z),d.SourceTransform.position)<.02f,"Origine 3D corretta per segnale "+(index+1));
+                    Place(game,Approach(d),Approach(d)-d.transform.forward*3+Vector3.up*1.5f);
+                    Check(!game.TryActivate(),"Nessuna interazione senza mira nella fase "+(index+1));
+                    Place(game,Approach(d),d.transform.position+Vector3.up*1.1f);
+                    if (index == 0)
+                    {
+                        Check(!game.TryActivate(), "Turbina: una pressione breve non avvia il motore");
+                        Check(!game.AdvanceVentilation(true,.8f), "Turbina: attesa durante l’avvio");
+                        game.AdvanceVentilation(false,0);
+                        Check(!game.AdvanceVentilation(true,.9f), "Turbina: rilascio azzera la carica");
+                        Check(game.AdvanceVentilation(true,.9f), "Turbina: avvio tenendo premuto E");
+                    }
+                    else
+                    {
+                        if (index == 2)
+                        {
+                            Check(!game.TryActivate(), "Generatore: il quadro richiede il fusibile");
+                            var fuse = game.spareFuse.position;
+                            var approach = new Vector3(fuse.x,.05f,fuse.z-1.25f);
+                            Check(RouteExists(game, approach), "Ricambio raggiungibile attraverso il deposito");
+                            Place(game,approach,fuse);
+                            Check(game.TryTakeFuse() && game.HasFuse, "Ricambio raccolto mirando e interagendo");
+                            Check(!game.TryTakeFuse(), "Ricambio raccolto una volta");
+                            Place(game,Approach(d),d.transform.position+Vector3.up*1.1f);
+                        }
+                        Check(game.TryActivate(), "Attivazione sistema "+(index+1));
+                        if (index == 2) Check(game.installedFuse.activeInHierarchy, "Fusibile visibile nel quadro");
+                    }
+                    Check(game.ActivatedCount==index+1,"Progressione aggiornata");
+                    Check(!game.TryActivate(),"Nessun doppio conteggio del sistema "+(index+1));
+                    instances[0].getPlaybackState(out var stopped); // FMOD applies stop asynchronously; verify after the gate moves.
+                    next=EditorApplication.timeSinceStartup+3;SessionState.SetInt(Key,4);return;
+                }
+                if(stage==4)
+                {
+                    FMODUnity.RuntimeManager.StudioSystem.getEvent(game.devices[index].AudioEvent,out var previous);previous.getInstanceList(out var instances);
+                    foreach(var instance in instances){instance.getPlaybackState(out var state);Check(state==FMOD.Studio.PLAYBACK_STATE.STOPPED,"Segnale precedente fermato");}
+                    if(index<2)
+                    {
+                        if (index==0 && !game.entryGates[1].IsOpen) { Check(game.entryGates[1].Ajar,"Porta pompe socchiusa"); game.entryGates[1].Open(); next=EditorApplication.timeSinceStartup+3; return; }
+                        Check(game.entryGates[index+1].FullyOpen,"Accesso successivo completamente aperto");
+                        Check(RouteExists(game,Approach(game.devices[index+1])),"Percorso fisico al sistema successivo libero");
+                        Check(!game.exitGate.IsOpen,"Uscita resta bloccata prima del terzo sistema");
+                        index++;Listen(game);SessionState.SetInt(Key,3);return;
+                    }
+                    Check(game.exitGate.FullyOpen && RouteExists(game,new Vector3(0,.05f,-7)),"Uscita aperta e raggiungibile dopo tre attivazioni");
+                    Check(!game.Completed,"Tre attivazioni da sole non completano la partita");
+                    Place(game,new Vector3(0,.05f,-7),new Vector3(0,1.6f,-9));next=EditorApplication.timeSinceStartup+.5;SessionState.SetInt(Key,5);return;
+                }
+                if(stage==5)
+                {
+                    Check(game.Completed,"Attraversamento uscita completa la partita");
+                    game.Restart();next=EditorApplication.timeSinceStartup+2;SessionState.SetInt(Key,6);return;
+                }
+                if(stage==6)
+                {
+                    Check(game.ActivatedCount==0 && !game.Completed && !game.HasFuse && game.spareFuse.gameObject.activeInHierarchy && !game.installedFuse.activeInHierarchy,"Riavvio azzera progressione, fusibile e finale");
+                    if(FacilitySoundscape.Current!=null)
+                    {
+                        Check(FacilitySoundscape.Current.Ready && string.IsNullOrEmpty(FacilitySoundscape.Current.Issue),"Paesaggio sonoro riparte dopo il riavvio");
+                        foreach(string path in new[]{"event:/ambience-air","event:/ambience-power"})
+                        {
+                            FMODUnity.RuntimeManager.StudioSystem.getEvent(path,out var description);description.getInstanceCount(out int n);
+                            Check(n==1,"Nessun duplicato dopo riavvio: "+path);
+                        }
+                    }
+                    Check(game.devices[0].SignalActive && !game.devices[1].SignalActive && !game.devices[2].SignalActive,"Riavvio ripristina solo il primo segnale");
+                    Check(game.entryGates[0].FullyOpen && !game.entryGates[1].IsOpen && !game.exitGate.IsOpen,"Riavvio ripristina accessi e uscita");Finish(true);
+                }
+            }
+            catch(Exception e)
+            {
+                SessionState.SetString(Key+"Report",SessionState.GetString(Key+"Report","")+"FAIL "+e+"\n");Finish(false);Debug.LogException(e);
+            }
+        }
+        // Flood-fill a physical clearance grid using actual scene colliders and floor support.
+        // This catches sealed doorways or disconnected rooms that a teleport-only test would miss.
+        static bool RouteExists(FacilityGame game,Vector3 target,bool excludeDirect=false)
+        {
+            Vector2Int start=Vector2Int.zero,end=new Vector2Int(Mathf.RoundToInt(target.x*2),Mathf.RoundToInt(target.z*2));
+            var queue=new Queue<Vector2Int>();var seen=new HashSet<Vector2Int>();queue.Enqueue(start);seen.Add(start);
+            Vector2Int[] directions={Vector2Int.up,Vector2Int.down,Vector2Int.left,Vector2Int.right};
+            var own=game.player.GetComponent<CharacterController>();
+            while(queue.Count>0)
+            {
+                var p=queue.Dequeue();if(p==end)return true;
+                foreach(var dir in directions)
+                {
+                    var n=p+dir;if(n.x < -27 || n.x > 27 || n.y < -24 || n.y > 27 || !seen.Add(n))continue;
+                    var pos=new Vector3(n.x*.5f,0,n.y*.5f);
+                    if(excludeDirect && Mathf.Abs(pos.x+4)<.51f && Mathf.Abs(pos.z)<4)continue;
+                    if(!Physics.Raycast(pos+Vector3.up*.15f,Vector3.down,.3f))continue;
+                    bool blocked=false;
+                    foreach(var c in Physics.OverlapCapsule(pos+Vector3.up*.4f,pos+Vector3.up*1.5f,.31f,~0,QueryTriggerInteraction.Ignore))if(c!=own){blocked=true;break;}
+                    if(!blocked)queue.Enqueue(n);
+                }
+            }
+            return false;
+        }
+        static void Finish(bool success)
+        {
+            SessionState.SetInt(Key,0);meter.clearHandle();
+            File.WriteAllText("Automation/facility-smoke.txt",(success?"SUCCESS\n":"FAILED\n")+SessionState.GetString(Key+"Report",""));EditorApplication.isPlaying=false;
+        }
+    }
+}

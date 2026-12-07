@@ -1,0 +1,44 @@
+<?php
+declare(strict_types=1);
+// The public endpoint accepts anonymous, bounded play traces. The database is outside public_html.
+header('Cache-Control: no-store');
+function stopWith(int $code): void { http_response_code($code); exit; }
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') stopWith(405);
+if (strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0])) !== 'application/json') stopWith(415);
+$raw = file_get_contents('php://input', false, null, 0, 32769);
+if (strlen($raw) > 32768) stopWith(413);
+$b = json_decode($raw, true);
+if (!is_array($b) || ($b['schema'] ?? null) !== 1 ||
+    !preg_match('/^[0-9a-f]{32}$/D', $b['session'] ?? '') ||
+    !is_int($b['sequence'] ?? null) || $b['sequence'] < 0 || $b['sequence'] > 72000 ||
+    !is_array($b['events'] ?? null) || count($b['events']) < 1 || count($b['events']) > 96) stopWith(400);
+$events = ['inizio','posizione','zona','interazione_errata','ripristino','porta_socchiusa','porta_aperta','fine','riavvio','chiusura','avvio_prova_T','pausa','ripresa'];
+$zones = ['guardiola','officina','ventilazione','pompe','generatore','uscita'];
+foreach ($b['events'] as $e) {
+    if (!is_array($e) || !in_array($e['evento'] ?? null,$events,true) || !in_array($e['zona'] ?? null,$zones,true)) stopWith(400);
+    foreach (['t','x','z','yaw','avanti','destra','distanza','occlusione','sx','dx','bersaglioX','bersaglioZ'] as $key) {
+        $v=$e[$key] ?? null;
+        if ((!is_int($v) && !is_float($v)) || !is_finite((float)$v)) stopWith(400);
+    }
+    if (!is_int($e['fase'] ?? null) || $e['fase']<0 || $e['fase']>3 || !is_bool($e['corre'] ?? null) || !is_bool($e['misuraAudio'] ?? null)) stopWith(400);
+    if (count($e)!==17) stopWith(400);
+}
+if (count($b)!==4) stopWith(400);
+try {
+    $root=realpath($_SERVER['DOCUMENT_ROOT']);
+    if (!$root) stopWith(503);
+    $dir=dirname($root).'/facility-private';
+    if (!is_dir($dir) && !mkdir($dir,0700) && !is_dir($dir)) stopWith(503);
+    $db=new PDO('sqlite:'.$dir.'/sessioni.sqlite',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+    $db->exec('PRAGMA busy_timeout=5000');
+    $db->exec('CREATE TABLE IF NOT EXISTS chunks(session TEXT, sequence INTEGER, received TEXT, payload TEXT, PRIMARY KEY(session,sequence))');
+    $put=$db->prepare("INSERT OR IGNORE INTO chunks VALUES(?,?,datetime('now'),?)");
+    $put->execute([$b['session'],$b['sequence'],$raw]);
+    if (!$put->rowCount()) {
+        $get=$db->prepare('SELECT payload FROM chunks WHERE session=? AND sequence=?');
+        $get->execute([$b['session'],$b['sequence']]);
+        if ($get->fetchColumn()!==$raw) stopWith(409);
+    }
+    http_response_code(200); header('Content-Type: application/json');
+    echo json_encode(['received'=>$b['session'],'sequence'=>$b['sequence']]);
+} catch (Throwable $e) { stopWith(503); }

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="Workspace" id="{170eaa3f-a988-4ae4-815d-9f099308174c}">
+		<relationship name="masterEventFolder">
+			<destination>{3d12f03a-9428-4149-a5b1-ffcc0321bdfb}</destination>
+		</relationship>
+		<relationship name="masterTagFolder">
+			<destination>{eafd092b-1854-452a-b046-7e59d45d94cc}</destination>
+		</relationship>
+		<relationship name="masterEffectPresetFolder">
+			<destination>{c97b38fa-2e25-4661-875c-1f202a6b4d0d}</destination>
+		</relationship>
+		<relationship name="masterParameterPresetFolder">
+			<destination>{d8d35671-fda4-4e7a-ac59-5f3b67c5e824}</destination>
+		</relationship>
+		<relationship name="masterBankFolder">
+			<destination>{d8018fb7-9420-494a-bf91-a63c4a31e317}</destination>
+		</relationship>
+		<relationship name="masterSandboxFolder">
+			<destination>{58757c3a-d9ae-45cc-abec-ef5b1c5b4c29}</destination>
+		</relationship>
+		<relationship name="masterAssetFolder">
+			<destination>{0f780845-5c13-4823-abd7-7fedf504f417}</destination>
+		</relationship>
+		<relationship name="mixer">
+			<destination>{e483e1dc-d75f-4b32-8c5a-df05cca8f187}</destination>
+		</relationship>
+		<relationship name="profilerSessionFolder">
+			<destination>{ce84a0f5-6fc9-46f7-a4eb-c25eb166fadf}</destination>
+		</relationship>
+		<relationship name="platforms">
+			<destination>{bb364448-1337-4b49-b2b3-d32c6fe4e772}</destination>
+		</relationship>
+	</object>
+</objects>
