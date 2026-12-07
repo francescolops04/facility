@@ -36,7 +36,13 @@ namespace HorrorAudio.Editor
         static Vector3 Approach(DeviceBeacon device){return device.transform.TransformPoint(new Vector3(0,.05f,-1.65f));}
         static void Listen(FacilityGame game)
         {
-            Place(game,Approach(game.devices[index]),game.devices[index].transform.position+Vector3.up*1.1f);
+            if (index == 2)
+            {
+                var fuse = game.spareFuse.position;
+                Place(game, new Vector3(fuse.x,.05f,fuse.z-1.25f), game.fuseSignalOrigin.position);
+            }
+            else
+                Place(game,Approach(game.devices[index]),game.devices[index].transform.position+Vector3.up*1.1f);
             FMODUnity.RuntimeManager.StudioSystem.flushCommands();
             FMODUnity.RuntimeManager.StudioSystem.getEvent(game.devices[index].AudioEvent,out var description);
             description.getInstanceList(out var voices);
@@ -94,37 +100,72 @@ namespace HorrorAudio.Editor
                     instances[0].getPlaybackState(out var state);Check(state==FMOD.Studio.PLAYBACK_STATE.PLAYING,"Loop "+(index+1)+" ancora attivo");
                     instances[0].get3DAttributes(out var attributes);
                     Check(Vector3.Distance(new Vector3(attributes.position.x,attributes.position.y,attributes.position.z),d.SourceTransform.position)<.02f,"Origine 3D corretta per segnale "+(index+1));
+                    if (index == 2)
+                    {
+                        Check(d.SourceTransform == game.fuseSignalOrigin && d.Obstructed() && d.Occlusion > .95f,
+                            "Sportello chiuso: segnale nel deposito e occlusione completa");
+                        instances[0].getParameterByName("Occlusion", out var occlusion, out _);
+                        Check(occlusion > .95f, "FMOD riceve l’occlusione dello sportello chiuso");
+                        Check(!game.TryTakeFuse(), "Lo sportello chiuso impedisce di prendere il fusibile");
+                        Check(game.TryOpenFuseCabinet(), "Lo sportello si apre mirando e interagendo");
+                        next=EditorApplication.timeSinceStartup+2;SessionState.SetInt(Key,7);return;
+                    }
                     Place(game,Approach(d),Approach(d)-d.transform.forward*3+Vector3.up*1.5f);
                     Check(!game.TryActivate(),"Nessuna interazione senza mira nella fase "+(index+1));
                     Place(game,Approach(d),d.transform.position+Vector3.up*1.1f);
                     if (index == 0)
                     {
+                        var turbine = Array.Find(UnityEngine.Object.FindObjectsByType<PlantMachine>(FindObjectsSortMode.None),
+                            machine => machine.device == d);
+                        Check(turbine != null, "Turbina collegata al quadro");
                         Check(!game.TryActivate(), "Turbina: una pressione breve non avvia il motore");
-                        Check(!game.AdvanceVentilation(true,.8f), "Turbina: attesa durante l’avvio");
+                        Check(!game.AdvanceVentilation(true,.4f), "Turbina: attesa durante l’avvio");
+                        turbine.UpdateLoop(.4f);
+                        Check(turbine.ReadLoop(out var lowVolume,out var lowPitch) && lowVolume > 0,
+                            "Il loop del motore parte prima del ripristino");
+                        Check(!game.AdvanceVentilation(true,.4f), "La carica parziale non completa il ripristino");
+                        turbine.UpdateLoop(.4f);
+                        Check(turbine.ReadLoop(out var highVolume,out var highPitch) && highVolume > lowVolume && highPitch > lowPitch,
+                            "Intensità e pitch crescono con la carica");
                         game.AdvanceVentilation(false,0);
+                        turbine.UpdateLoop(.1f);
+                        Check(turbine.ReadLoop(out var fadingVolume,out var fallingPitch) && fadingVolume < highVolume && fallingPitch < highPitch,
+                            "Al rilascio intensità e pitch scendono");
+                        turbine.UpdateLoop(1);
+                        Check(!turbine.ReadLoop(out _,out _), "Dopo l’arresto il loop si ferma");
                         Check(!game.AdvanceVentilation(true,.9f), "Turbina: rilascio azzera la carica");
                         Check(game.AdvanceVentilation(true,.9f), "Turbina: avvio tenendo premuto E");
+                        turbine.UpdateLoop(3);
+                        Check(turbine.ReadLoop(out var fullVolume,out var fullPitch) && fullVolume > highVolume && fullPitch >= .99f,
+                            "Turbina a regime: loop stabile");
                     }
-                    else
-                    {
-                        if (index == 2)
-                        {
-                            Check(!game.TryActivate(), "Generatore: il quadro richiede il fusibile");
-                            var fuse = game.spareFuse.position;
-                            var approach = new Vector3(fuse.x,.05f,fuse.z-1.25f);
-                            Check(RouteExists(game, approach), "Ricambio raggiungibile attraverso il deposito");
-                            Place(game,approach,fuse);
-                            Check(game.TryTakeFuse() && game.HasFuse, "Ricambio raccolto mirando e interagendo");
-                            Check(!game.TryTakeFuse(), "Ricambio raccolto una volta");
-                            Place(game,Approach(d),d.transform.position+Vector3.up*1.1f);
-                        }
-                        Check(game.TryActivate(), "Attivazione sistema "+(index+1));
-                        if (index == 2) Check(game.installedFuse.activeInHierarchy, "Fusibile visibile nel quadro");
-                    }
-                    Check(game.ActivatedCount==index+1,"Progressione aggiornata");
-                    Check(!game.TryActivate(),"Nessun doppio conteggio del sistema "+(index+1));
-                    instances[0].getPlaybackState(out var stopped); // FMOD applies stop asynchronously; verify after the gate moves.
-                    next=EditorApplication.timeSinceStartup+3;SessionState.SetInt(Key,4);return;
+                    else Check(game.TryActivate(), "Attivazione sistema " + (index+1));
+                    CheckActivation(game);
+                    return;
+                }
+                if(stage==7)
+                {
+                    var d=game.devices[2];
+                    Check(game.FuseCabinetOpen && !d.Obstructed() && d.Occlusion < .05f,
+                        "Sportello aperto: il segnale non è più occluso nella stessa posizione");
+                    FMODUnity.RuntimeManager.StudioSystem.getEvent(d.AudioEvent,out var beacon);
+                    beacon.getInstanceList(out var voices);
+                    Check(voices.Length==1 && voices[0].getParameterByName("Occlusion",out var occlusion,out _) == FMOD.RESULT.OK &&
+                        occlusion < .05f, "FMOD riceve il parametro di passaggio libero");
+                    Place(game,Approach(d),d.transform.position+Vector3.up*1.1f);
+                    Check(!game.TryActivate(), "Generatore: il quadro richiede il fusibile");
+                    var fuse=game.spareFuse.position;
+                    var approach=new Vector3(fuse.x,.05f,fuse.z-1.25f);
+                    Check(RouteExists(game, approach), "Ricambio raggiungibile attraverso il deposito");
+                    Place(game,approach,fuse);
+                    Check(game.TryTakeFuse() && game.HasFuse, "Ricambio raccolto mirando e interagendo");
+                    Check(!game.TryTakeFuse(), "Ricambio raccolto una volta");
+                    Check(d.SourceTransform != game.fuseSignalOrigin, "Dopo la raccolta il segnale torna al quadro");
+                    Place(game,Approach(d),d.transform.position+Vector3.up*1.1f);
+                    Check(game.TryActivate(), "Attivazione generatore");
+                    Check(game.installedFuse.activeInHierarchy, "Fusibile visibile nel quadro");
+                    CheckActivation(game);
+                    return;
                 }
                 if(stage==4)
                 {
@@ -149,7 +190,7 @@ namespace HorrorAudio.Editor
                 }
                 if(stage==6)
                 {
-                    Check(game.ActivatedCount==0 && !game.Completed && !game.HasFuse && game.spareFuse.gameObject.activeInHierarchy && !game.installedFuse.activeInHierarchy,"Riavvio azzera progressione, fusibile e finale");
+                    Check(game.ActivatedCount==0 && !game.Completed && !game.HasFuse && !game.FuseCabinetOpen && game.spareFuse.gameObject.activeInHierarchy && !game.installedFuse.activeInHierarchy,"Riavvio azzera progressione, fusibile e finale");
                     if(FacilitySoundscape.Current!=null)
                     {
                         Check(FacilitySoundscape.Current.Ready && string.IsNullOrEmpty(FacilitySoundscape.Current.Issue),"Paesaggio sonoro riparte dopo il riavvio");
@@ -168,6 +209,14 @@ namespace HorrorAudio.Editor
                 SessionState.SetString(Key+"Report",SessionState.GetString(Key+"Report","")+"FAIL "+e+"\n");Finish(false);Debug.LogException(e);
             }
         }
+        static void CheckActivation(FacilityGame game)
+        {
+            Check(game.ActivatedCount==index+1,"Progressione aggiornata");
+            Check(!game.TryActivate(),"Nessun doppio conteggio del sistema "+(index+1));
+            next=EditorApplication.timeSinceStartup+3;
+            SessionState.SetInt(Key,4);
+        }
+
         // Flood-fill a physical clearance grid using actual scene colliders and floor support.
         // This catches sealed doorways or disconnected rooms that a teleport-only test would miss.
         static bool RouteExists(FacilityGame game,Vector3 target,bool excludeDirect=false)

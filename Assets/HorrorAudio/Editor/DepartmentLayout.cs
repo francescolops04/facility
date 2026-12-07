@@ -85,6 +85,7 @@ namespace HorrorAudio.Editor
             Shape(generator,"Vassoio portafusibile",PrimitiveType.Cube,new Vector3(9.55f,1.12f,2.56f),new Vector3(.49f,.07f,.24f),steel);
             var fuse = MakeFuse(generator,new Vector3(9.55f,1.23f,2.56f),pale,warning,true);
             game.spareFuse = fuse;
+            BuildFuseCabinet(game, generator, paint, steel, warning);
 
             var housing = game.devices[2].transform;
             var slot = Group(generator,"Portafusibile");
@@ -102,6 +103,45 @@ namespace HorrorAudio.Editor
             EditorUtility.SetDirty(game);
             EditorSceneManager.MarkSceneDirty(game.gameObject.scene);
             if (!EditorSceneManager.SaveScene(game.gameObject.scene)) throw new InvalidOperationException("Salvataggio scena fallito.");
+        }
+
+        public static void InstallFuseCabinet()
+        {
+            FacilityBuilder.Open();
+            var game = Object.FindAnyObjectByType<FacilityGame>();
+            if (!game || !game.spareFuse) throw new InvalidOperationException("Fusibile di ricambio mancante.");
+            if (game.fuseCabinetDoor) return;
+            BuildFuseCabinet(game, game.spareFuse.parent, Load("Smalto macchine"),
+                Load("Acciaio brunito"), Load("Ocra di sicurezza"));
+            EditorUtility.SetDirty(game);
+            EditorSceneManager.MarkSceneDirty(game.gameObject.scene);
+            if (!EditorSceneManager.SaveScene(game.gameObject.scene))
+                throw new InvalidOperationException("Salvataggio scena fallito.");
+        }
+
+        static void BuildFuseCabinet(FacilityGame game, Transform parent, Material paint, Material steel, Material warning)
+        {
+            Vector3 fuse = game.spareFuse.position;
+            var cabinet = Group(parent, "Armadietto fusibile");
+            Shape(cabinet, "Fondo", PrimitiveType.Cube, fuse + new Vector3(0,.19f,.32f),
+                new Vector3(.9f,.67f,.06f), paint, collider:true);
+            Shape(cabinet, "Coperchio", PrimitiveType.Cube, fuse + new Vector3(0,.54f,.06f),
+                new Vector3(.9f,.06f,.58f), paint, collider:true);
+            foreach (float side in new[] {-1f, 1f})
+                Shape(cabinet, "Fianco", PrimitiveType.Cube, fuse + new Vector3(.42f*side,.19f,.06f),
+                    new Vector3(.06f,.67f,.58f), paint, collider:true);
+
+            var hinge = Group(cabinet, "Cerniera sportello");
+            hinge.position = fuse + new Vector3(-.41f,.19f,-.235f);
+            Shape(hinge, "Sportello metallico", PrimitiveType.Cube, hinge.position + Vector3.right*.41f,
+                new Vector3(.82f,.67f,.05f), steel, collider:true);
+            Shape(hinge, "Maniglia", PrimitiveType.Cube, hinge.position + new Vector3(.71f,0,-.045f),
+                new Vector3(.055f,.16f,.06f), warning);
+
+            var emitter = Group(cabinet, "Origine segnale ricambi");
+            emitter.position = fuse + Vector3.up*.22f;
+            game.fuseCabinetDoor = hinge;
+            game.fuseSignalOrigin = emitter;
         }
 
         static Material Load(string name)

@@ -59,7 +59,7 @@ namespace HorrorAudio
         internal void SetScreen(ScreenState state)
         {
             Screen=state;
-            if (state != ScreenState.Playing) primeTime = 0;
+            if (state != ScreenState.Playing) ResetVentilation();
             bool playing=state==ScreenState.Playing;
             Time.timeScale=playing?1:0;
             player.frozen=!playing;
@@ -140,6 +140,7 @@ namespace HorrorAudio
             if(CurrentDevice!=null)
             {
                 if(ActivatedCount==1)entryGates[1].Crack();else entryGates[ActivatedCount].Open();
+                if (ActivatedCount == 2) CurrentDevice.SignalOriginOverride = fuseSignalOrigin;
                 CurrentDevice.BeginSignal();
             }
             else exitGate.Open();
@@ -159,11 +160,12 @@ namespace HorrorAudio
             }
             if(Screen!=ScreenState.Playing)return;
             if(PumpStudy.Active){study.Tick();return;}
+            UpdateFuseCabinet();
             atVentControl = ActivatedCount == 0 && Cursor.lockState == CursorLockMode.Locked && IsAimingAt(devices[0]);
             if (AdvanceVentilation(atVentControl && keys != null && keys.eKey.isPressed, Time.deltaTime)) return;
             if(!Completed && !atVentControl && keys!=null && keys.eKey.wasPressedThisFrame && Cursor.lockState==CursorLockMode.Locked)
             {
-                if(!AtPumpDoor()) { if (!TryTakeFuse()) TryActivate(); }
+                if(!AtPumpDoor()) { if (!TryOpenFuseCabinet() && !TryTakeFuse()) TryActivate(); }
                 else if(entryGates[1].Ajar){entryGates[1].Open();if(recorder)recorder.Mark("porta_aperta");}
                 else {entryGates[1].Crack();if(recorder)recorder.Mark("porta_socchiusa");}
             }

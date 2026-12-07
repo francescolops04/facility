@@ -18,6 +18,7 @@ namespace HorrorAudio
         public bool SignalActive { get; private set; }
         public string AudioEvent => string.IsNullOrEmpty(audioEvent) ? EventPath : audioEvent;
         public bool Activated { get; private set; }
+        internal float StartProgress { get; set; }
         public bool AudioReady { get; private set; }
         public string AudioIssue { get; private set; }
         FMOD.Studio.EventInstance instance;
@@ -40,7 +41,8 @@ namespace HorrorAudio
         }
         public Renderer indicator;
         public Transform soundOrigin;
-        public Transform SourceTransform => soundOrigin != null ? soundOrigin : transform;
+        internal Transform SignalOriginOverride { get; set; }
+        public Transform SourceTransform => SignalOriginOverride ? SignalOriginOverride : soundOrigin ? soundOrigin : transform;
         void Start() { if (!startSilent) BeginSignal(); }
         readonly BeaconAcoustics acoustics = new BeaconAcoustics();
         public bool studyRendering, stereoRendering;
