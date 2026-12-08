@@ -47,6 +47,10 @@ namespace HorrorAudio
         void Start() { if (!startSilent) BeginSignal(); }
         readonly BeaconAcoustics acoustics = new BeaconAcoustics();
         public bool studyRendering, stereoRendering;
+        internal bool FacilityGuideMix { get; set; }
+        internal float DistanceSupport => listener
+            ? Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(2.2f,9f,Vector3.Distance(listener.position,SourceTransform.position)))
+            : 0f;
         public bool RoomReady => acoustics.Ready && string.IsNullOrEmpty(AudioIssue);
         public void BeginSignal()
         {
@@ -98,6 +102,9 @@ namespace HorrorAudio
                     if (stereoRendering) acoustics.Pan(Vector3.Dot(listener.right, direction));
                 }
             }
+            // Lift the distant guide before the authored 3D and occlusion mix, with similar levels up close.
+            if (FacilityGuideMix && !studyRendering)
+                Check(instance.setVolume(Mathf.Lerp(.95f,5.8f,DistanceSupport)),"livello segnale guida");
             BeaconAcoustics.Check(instance.set3DAttributes(attributes));
         }
         void LateUpdate()

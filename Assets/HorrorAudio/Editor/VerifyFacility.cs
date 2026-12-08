@@ -30,6 +30,12 @@ namespace HorrorAudio.Editor
         public static void VerifyDepartments()
         {
             DepartmentLayout.Apply();
+            VerifyPlaythrough();
+        }
+
+        public static void VerifyPlaythrough()
+        {
+            Directory.CreateDirectory("Automation");
             SessionState.SetInt(Key, 2);
             limit = EditorApplication.timeSinceStartup + 120;
             FacilitySmoke.Start();

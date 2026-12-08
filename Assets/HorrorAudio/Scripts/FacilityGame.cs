@@ -36,6 +36,7 @@ namespace HorrorAudio
             study.PrepareRoom();
             if (PlayerPrefs.HasKey("FacilityFullscreen")) UnityEngine.Screen.fullScreen=PlayerPrefs.GetInt("FacilityFullscreen")==1;
             if (PumpStudy.Active) { SetScreen(ScreenState.Playing); study.StartTrial(); return; }
+            foreach (var device in devices) device.FacilityGuideMix = true;
             if (Application.isBatchMode || (continueGame && sharing!=0)) StartGame();
             else SetScreen(ScreenState.Menu);
         }

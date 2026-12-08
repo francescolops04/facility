@@ -14,6 +14,9 @@ namespace HorrorAudio.Editor
         static int index;
         static FMOD.DSP meter;
         static float peak;
+        static FMOD.DSP checkpointGuide,checkpointAir,checkpointPower;
+        static float checkpointSignalRms,checkpointBedRms;
+        static double checkpointSettled;
         static FacilitySmoke(){EditorApplication.update+=Tick;}
         public static void Start()
         {
@@ -34,6 +37,46 @@ namespace HorrorAudio.Editor
             game.view.transform.LookAt(target);Physics.SyncTransforms();
         }
         static Vector3 Approach(DeviceBeacon device){return device.transform.TransformPoint(new Vector3(0,.05f,-1.65f));}
+        static void ListenFromApproach(FacilityGame game)
+        {
+            var device = game.devices[index];
+            Vector3 position;
+            switch (index)
+            {
+                case 0: position = new Vector3(0,.05f,-2); break;     // Starting control room.
+                case 1: position = new Vector3(0,.05f,5.25f); break; // Just beyond the pump door.
+                default: position = new Vector3(4.7f,.05f,0); break; // Generator entrance.
+            }
+            Place(game,position,device.SourceTransform.position);
+            FMODUnity.RuntimeManager.StudioSystem.flushCommands();
+            checkpointGuide = OutputMeter(device.AudioEvent);
+            checkpointAir = OutputMeter("event:/ambience-air");
+            checkpointPower = OutputMeter("event:/ambience-power");
+            checkpointSignalRms = checkpointBedRms = 0;
+            checkpointSettled = EditorApplication.timeSinceStartup + 1.4;
+            next = checkpointSettled + 8.2;
+            SessionState.SetInt(Key,10);
+        }
+
+        static FMOD.DSP OutputMeter(string path)
+        {
+            FMODUnity.RuntimeManager.StudioSystem.getEvent(path,out var description);
+            description.getInstanceList(out var voices);
+            if (voices.Length != 1 || voices[0].getChannelGroup(out var group) != FMOD.RESULT.OK ||
+                group.getDSP(FMOD.CHANNELCONTROL_DSP_INDEX.HEAD,out var output) != FMOD.RESULT.OK ||
+                output.setMeteringEnabled(false,true) != FMOD.RESULT.OK)
+                throw new Exception("Mixer di uscita non disponibile: " + path);
+            return output;
+        }
+
+        static float OutputRms(FMOD.DSP output)
+        {
+            if (output.getMeteringInfo(IntPtr.Zero,out var info) != FMOD.RESULT.OK || info.numchannels == 0) return 0f;
+            float power = 0;
+            for (int i = 0; i < info.numchannels; i++) power += info.rmslevel[i] * info.rmslevel[i];
+            return Mathf.Sqrt(power/info.numchannels);
+        }
+
         static void Listen(FacilityGame game)
         {
             if (index == 2)
@@ -64,17 +107,30 @@ namespace HorrorAudio.Editor
                     game.TestMode=true;
                     game.Choose(false);
                     game.DismissControls();
-                    deadline=EditorApplication.timeSinceStartup+90;index=0;
+                    deadline=EditorApplication.timeSinceStartup+120;index=0;
                     FMODUnity.RuntimeManager.CoreSystem.getMasterChannelGroup(out var group);group.getDSP(0,out meter);meter.setMeteringEnabled(false,true);
                     next=EditorApplication.timeSinceStartup+1;SessionState.SetInt(Key,2);return;
                 }
-                if(EditorApplication.timeSinceStartup>deadline)throw new TimeoutException("Collaudo oltre 90 secondi");
+                if(EditorApplication.timeSinceStartup>deadline)throw new TimeoutException("Collaudo oltre 120 secondi");
                 if(meter.hasHandle())
                 {
                     meter.getMeteringInfo(IntPtr.Zero,out FMOD.DSP_METERING_INFO info);
                     for(int i=0;i<info.numchannels;i++)peak=Mathf.Max(peak,info.peaklevel[i]);
                 }
+                if (stage == 10 && EditorApplication.timeSinceStartup >= checkpointSettled)
+                {
+                    checkpointSignalRms = Mathf.Max(checkpointSignalRms,OutputRms(checkpointGuide));
+                    float air = OutputRms(checkpointAir), power = OutputRms(checkpointPower);
+                    checkpointBedRms = Mathf.Max(checkpointBedRms,Mathf.Sqrt(air*air+power*power));
+                }
                 if(EditorApplication.timeSinceStartup<next)return;
+                if (stage == 10)
+                {
+                    string checkpoint = new[] {"sala iniziale","ingresso pompe","ingresso generatore"}[index];
+                    Check(checkpointSignalRms > .007f && checkpointSignalRms > checkpointBedRms*.72f,
+                        FormattableString.Invariant($"Segnale udibile da {checkpoint}: guida {checkpointSignalRms:F4} RMS, fondo {checkpointBedRms:F4} RMS"));
+                    Listen(game);SessionState.SetInt(Key,3);return;
+                }
                 if(stage==2)
                 {
                     Check(game.ActivatedCount==0 && !game.Completed,"Inizio con zero sistemi attivi");
@@ -90,7 +146,7 @@ namespace HorrorAudio.Editor
                     Check(RouteExists(game,ventApproach),"Nicchia filtro raggiungibile");
                     Place(game,ventApproach,game.ventHatch.position);
                     Check(!game.TryServiceVent(),"Lo sportello richiede la turbina in moto");
-                    Listen(game);SessionState.SetInt(Key,3);return;
+                    ListenFromApproach(game);return;
                 }
                 if(stage==3)
                 {
@@ -232,7 +288,7 @@ namespace HorrorAudio.Editor
                         Check(game.entryGates[index+1].FullyOpen,"Accesso successivo completamente aperto");
                         Check(RouteExists(game,Approach(game.devices[index+1])),"Percorso fisico al sistema successivo libero");
                         Check(!game.exitGate.IsOpen,"Uscita resta bloccata prima del terzo sistema");
-                        index++;Listen(game);SessionState.SetInt(Key,3);return;
+                        index++;ListenFromApproach(game);return;
                     }
                     Check(game.exitGate.FullyOpen && RouteExists(game,new Vector3(0,.05f,-7)),"Uscita aperta e raggiungibile dopo tre attivazioni");
                     Check(Array.TrueForAll(game.exitGuideLights,light => light.activeSelf),"Tutte le luci di esodo si accendono");

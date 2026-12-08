@@ -23,7 +23,7 @@ namespace HorrorAudio
         float nextPipeHit = -1;
         internal static Vector3 PipePosition(int section) => new Vector3(3.65f, 2.9f, 6 + section * 1.5f);
         internal bool PlayPipe(int section) => PlayPipe(PipePosition(section));
-        internal bool PlayPipe(Vector3 origin)
+        internal bool PlayPipe(Vector3 origin,float volume=.18f)
         {
             try
             {
@@ -37,7 +37,7 @@ namespace HorrorAudio
                 var position = FMODUnity.RuntimeUtils.ToFMODVector(origin);
                 var velocity = new FMOD.VECTOR();
                 Check(pipeVoice.set3DAttributes(ref position, ref velocity));
-                Check(pipeVoice.setVolume(.18f));
+                Check(pipeVoice.setVolume(volume));
                 Check(pipeVoice.setPaused(false));
                 return true;
             }
@@ -54,12 +54,13 @@ namespace HorrorAudio
             }
             if (nextPipeHit < 0) nextPipeHit = Time.time + UnityEngine.Random.Range(2f, 5f);
             if (Time.time < nextPipeHit) return;
-            PlayPipe(UnityEngine.Random.Range(0, 4));
+            PlayPipe(PipePosition(UnityEngine.Random.Range(0, 4)),.115f);
             nextPipeHit = Time.time + UnityEngine.Random.Range(7f, 14f);
         }
 
         SampleShuffle steps;
-        float walked,duck=1,duckUntil;
+        float walked,duck=1,duckUntil,airGuideLevel=1,powerGuideLevel=1;
+        bool GuideIsActive => !PumpStudy.Active && game.CurrentDevice && game.CurrentDevice.SignalActive;
         void Awake(){Current=this;steps=new SampleShuffle(8,Environment.TickCount);player.Walked += CountSteps;}
         void Start()
         {
@@ -98,11 +99,17 @@ namespace HorrorAudio
             air.setParameterByName("Tension",ProgressValue/3f);
             float target=game.Completed?0:Time.time<duckUntil?.5f:1;
             duck=Mathf.MoveTowards(duck,target,Time.deltaTime*(game.Completed?.7f:2));
-            air.setVolume(duck);power.setVolume(duck);
+            bool guide = GuideIsActive;
+            float distance = guide ? game.CurrentDevice.DistanceSupport : 0f;
+            float rate = Time.deltaTime * 1.4f;
+            airGuideLevel=Mathf.MoveTowards(airGuideLevel,guide ? Mathf.Lerp(.84f,.58f,distance) : 1f,rate);
+            powerGuideLevel=Mathf.MoveTowards(powerGuideLevel,guide ? Mathf.Lerp(.80f,.53f,distance) : 1f,rate);
+            air.setVolume(duck*airGuideLevel);power.setVolume(duck*powerGuideLevel);
         }
         public bool PlayFootstep()
         {
             int selected=steps.Next();
+            float guideTrim=GuideIsActive ? .84f : 1f;
             var pos = player.transform.position;
             bool plate = pos.x < -1.4f && pos.z < -4;
             bool grate = pos.z > 4 && Mathf.Abs(pos.x) < 4;
@@ -114,12 +121,12 @@ namespace HorrorAudio
                     if (!treads[kind].hasHandle())
                         Check(FMODUnity.RuntimeManager.CoreSystem.createSound(System.IO.Path.Combine(Application.streamingAssetsPath, plate ? "tread-plate.wav" : "tread-grid.wav"), FMOD.MODE._2D, out treads[kind]));
                     Check(FMODUnity.RuntimeManager.CoreSystem.playSound(treads[kind], default, true, out var layer));
-                    Check(layer.setVolume(player.Running ? .34f : .22f));
+                    Check(layer.setVolume((player.Running ? .34f : .22f)*guideTrim));
                     Check(layer.setPaused(false));
                 }
                 catch (Exception e) { Report(e); }
             }
-            bool ok=Play("event:/step-"+(selected+1).ToString("00"),Vector3.zero,player.Running ? .83f : .62f,UnityEngine.Random.Range(.96f,1.04f),false);
+            bool ok=Play("event:/step-"+(selected+1).ToString("00"),Vector3.zero,(player.Running ? .83f : .62f)*guideTrim,UnityEngine.Random.Range(.96f,1.04f),false);
             if(ok){FootstepsPlayed++;LastFootstepIndex=selected;}
             return ok;
         }

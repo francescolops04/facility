@@ -13,6 +13,7 @@ namespace HorrorAudio
         FMOD.Channel voice;
         float running;
         bool playbackFailed;
+        float LoopVolume => running * (device.FacilityGuideMix ? .22f : .25f);
 
         internal bool ReadLoop(out float volume, out float pitch)
         {
@@ -44,7 +45,7 @@ namespace HorrorAudio
             if (!voice.hasHandle() && !playbackFailed) StartLoop();
             if (voice.hasHandle())
             {
-                voice.setVolume(running * .25f);
+                voice.setVolume(LoopVolume);
                 voice.setPitch(.65f + running * .35f);
             }
         }
@@ -60,7 +61,7 @@ namespace HorrorAudio
                 var at = RuntimeUtils.ToFMODVector(rotor.position);
                 var velocity = new FMOD.VECTOR();
                 BeaconAcoustics.Check(voice.set3DAttributes(ref at, ref velocity));
-                BeaconAcoustics.Check(voice.setVolume(running * .25f));
+                BeaconAcoustics.Check(voice.setVolume(LoopVolume));
                 BeaconAcoustics.Check(voice.setPitch(.65f + running * .35f));
                 BeaconAcoustics.Check(voice.setPaused(false));
             }
