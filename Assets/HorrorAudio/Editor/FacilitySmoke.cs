@@ -315,7 +315,7 @@ namespace HorrorAudio.Editor
                         RenderSettings.ambientLight.maxColorComponent < .02f && RenderSettings.ambientIntensity < .07f &&
                         game.emergencyLighting.GetComponent<UnityEngine.Rendering.Volume>().sharedProfile
                             .TryGet<UnityEngine.Rendering.Universal.ColorAdjustments>(out var darkness) &&
-                        darkness.postExposure.value <= -2f &&
+                        Mathf.Approximately(darkness.postExposure.value, FacilityGame.BlackoutExposure) &&
                         Array.TrueForAll(game.mainsLights,light => !light.enabled) &&
                         Array.TrueForAll(game.emergencyLighting.GetComponentsInChildren<Light>(), light => light.intensity <= .7f) &&
                         game.exitPresence.Active,"Blackout effettivo con soli segnalatori deboli e presenza attiva");
@@ -351,7 +351,7 @@ namespace HorrorAudio.Editor
                 {
                     Check(!game.Completed,"Il vecchio corridoio non conclude il gioco prima dell’area di carico");
                     CheckFinaleStealth(game);
-                    next=EditorApplication.timeSinceStartup+4.0;SessionState.SetInt(Key,13);return;
+                    next=EditorApplication.timeSinceStartup+1.2;SessionState.SetInt(Key,17);return;
                 }
                 if(stage==5)
                 {
@@ -383,6 +383,20 @@ namespace HorrorAudio.Editor
                         Array.Exists(game.mainsLights,light=>light.enabled),
                         "Ricomincia ripristina le luci principali e disattiva la presenza");
                     Finish(true);return;
+                }
+                if (stage == 17)
+                {
+                    Check(game.Screen == FacilityGame.ScreenState.Playing && game.exitPresence.ReactionWindow,
+                        "Il primo rumore avvisa e lascia tempo per reagire");
+                    Place(game,new Vector3(0,.05f,-7),new Vector3(0,1.6f,-9));
+                    next=EditorApplication.timeSinceStartup+5.4;SessionState.SetInt(Key,18);return;
+                }
+                if (stage == 18)
+                {
+                    Check(game.Screen == FacilityGame.ScreenState.Playing && !game.exitPresence.Investigating,
+                        "Allontanarsi dal rumore interrompe la ricerca senza perdere");
+                    CheckFinaleStealth(game);
+                    next=EditorApplication.timeSinceStartup+4.2;SessionState.SetInt(Key,13);return;
                 }
                 if (stage == 13)
                 {
@@ -438,6 +452,7 @@ namespace HorrorAudio.Editor
             Check(FacilitySoundscape.Current.PlayFootstep() && !presence.Investigating,
                 "Un passo accovacciato nello stesso punto non attira la presenza");
             player.SetCrouch(false);
+            player.Advance(Vector2.zero,.4f);
             Check(!player.Crouching && Mathf.Approximately(controller.height,standing),"Il rilascio rialza la sagoma in spazio libero");
             Check(FacilityPresence.HearingDistance(false,true,true) > FacilityPresence.HearingDistance(false,true,false),
                 "La corsa sulla griglia si sente da più lontano");

@@ -12,7 +12,7 @@ namespace HorrorAudio
         public Renderer[] mainsFixtures;
 
         internal bool Blackout { get; private set; }
-        internal const float BlackoutExposure = -2.2f;
+        internal const float BlackoutExposure = -1.6f;
         VolumeProfile blackoutLook;
 
         void StartBlackout()

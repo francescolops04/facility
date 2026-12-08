@@ -15,6 +15,9 @@ namespace HorrorAudio
         internal bool Active { get; private set; }
         internal bool Investigating { get; private set; }
         internal Vector3 NoiseTarget { get; private set; }
+        internal bool ReactionWindow => Investigating && Time.time < canCatchAt;
+        internal const float ReactionSeconds = 2.8f;
+        const float ContactSeconds = .65f;
 
         internal static readonly Vector3 SpawnPoint = new Vector3(9.90f,0,-13.80f);
         readonly Vector3[] patrol =
@@ -30,7 +33,8 @@ namespace HorrorAudio
         Channel voice;
         int waypoint;
         float holdUntil, investigateUntil, canCatchAt;
-        float stepDistance;
+        float stepDistance, contactTime;
+        float warningRepeatAt = -1;
         Vector3 previousPosition;
 
         void Awake()
@@ -72,11 +76,17 @@ namespace HorrorAudio
             float distance = Vector3.Distance(transform.position,position);
             if (distance > reach || (distance > reach*.66f && WallBetween(position))) return;
             if (!TryRoute(position)) return;
-            if (!Investigating) canCatchAt = Time.time + 1.25f;
+            if (!Investigating)
+            {
+                canCatchAt = Time.time + ReactionSeconds;
+                contactTime = 0;
+                PlayStep(.72f, .78f);
+                warningRepeatAt = Time.time + .26f;
+            }
             Investigating = true;
             NoiseTarget = position;
-            investigateUntil = Time.time + 6.5f;
-            agent.speed = 2.85f;
+            investigateUntil = Time.time + 5.2f;
+            agent.speed = 2.15f;
         }
 
         static bool InLoadingArea(Vector3 p) => p.x > -1.39f && p.x < 12.84f && p.z > -20.59f && p.z < -10.12f;
@@ -99,18 +109,25 @@ namespace HorrorAudio
         {
             if (!Active || game.Screen != FacilityGame.ScreenState.Playing) return;
             var playerPosition = game.player.transform.position;
+            if (warningRepeatAt >= 0 && Time.time >= warningRepeatAt)
+            {
+                warningRepeatAt = -1;
+                PlayStep(.68f, .72f);
+            }
             stepDistance += Vector3.Distance(previousPosition,transform.position);
             previousPosition = transform.position;
             if (stepDistance >= (Investigating ? .85f : 1.12f))
             {
                 stepDistance = 0;
-                PlayStep();
+                PlayStep(Investigating ? .58f : .45f, UnityEngine.Random.Range(.94f,1.04f));
             }
 
             if (Investigating)
             {
-                if (Time.time >= canCatchAt && InLoadingArea(playerPosition) &&
-                    Vector3.Distance(transform.position,playerPosition) < .82f && !WallBetween(playerPosition))
+                bool inReach = !ReactionWindow && InLoadingArea(playerPosition) &&
+                    Vector3.Distance(transform.position, playerPosition) < .82f && !WallBetween(playerPosition);
+                contactTime = inReach ? contactTime + Time.deltaTime : 0;
+                if (contactTime >= ContactSeconds)
                 {
                     game.LoseToExitPresence();
                     return;
@@ -127,7 +144,7 @@ namespace HorrorAudio
             if (!TryRoute(patrol[waypoint])) holdUntil = Time.time + .6f;
         }
 
-        void PlayStep()
+        void PlayStep(float volume, float pitch)
         {
             if (!sample.hasHandle())
             {
@@ -139,8 +156,8 @@ namespace HorrorAudio
             var at = RuntimeUtils.ToFMODVector(transform.position + Vector3.up*.15f);
             var velocity = new VECTOR();
             voice.set3DAttributes(ref at,ref velocity);
-            voice.setVolume(Investigating ? .58f : .45f);
-            voice.setPitch(UnityEngine.Random.Range(.94f,1.04f));
+            voice.setVolume(volume);
+            voice.setPitch(pitch);
             voice.setPaused(false);
         }
 

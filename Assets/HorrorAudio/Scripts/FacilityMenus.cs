@@ -173,7 +173,7 @@ namespace HorrorAudio
             {
                 GUI.Label(new Rect(left,top,600,90),"You lost",title);
                 GUI.Label(new Rect(left,top+115,600,112),
-                    "Hold Ctrl to crouch and quiet your footsteps. If you hear it nearby, stop moving and wait for it to pass.",body);
+                    "The presence followed the sound of your footsteps. After the two heavy knocks, hold Ctrl to crouch and move away from where it heard you.",body);
                 if (Button(left,top+280,600,"Retry from the generator",true)) RetryExit();
                 if (Button(left,top+342,600,"Main menu")) ReturnToMenu();
             }
@@ -191,6 +191,16 @@ namespace HorrorAudio
             string objective = CurrentObjective();
             GUI.Label(new Rect(27,22,510,28),objective,hudObjectiveShadow);
             GUI.Label(new Rect(26,21,510,28),objective,hudObjective);
+
+            if (Blackout && exitPresence && exitPresence.Active)
+            {
+                bool detected = exitPresence.Investigating;
+                var area = new Rect(22, 53, 555, 49);
+                Panel(area, detected ? new Color(.32f,.11f,.075f,.89f) : new Color(.025f,.045f,.055f,.87f));
+                string guidance = detected ? "It heard you. Hold Ctrl and move away quietly."
+                    : "Something is in the loading area. Hold Ctrl to move quietly.";
+                GUI.Label(new Rect(area.x+10,area.y,area.width-20,area.height),guidance,hudObjective);
+            }
 
             string hint = InteractionHint();
             float size = hint!=null ? 8f : 4f;
