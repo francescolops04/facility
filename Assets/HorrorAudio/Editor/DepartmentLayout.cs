@@ -112,7 +112,7 @@ namespace HorrorAudio.Editor
             FacilityBuilder.Open();
             var game = Object.FindAnyObjectByType<FacilityGame>();
             if (!game) throw new InvalidOperationException("Facility non aperta.");
-            if (game.pumpControls && game.exitGuideLights.Length > 0 && game.ventFilter && game.serviceEntry) return;
+            if (game.pumpControls && game.exitGuideLights.Length > 0 && HasWorkshopFilter(game)) return;
             var layout = GameObject.Find("Allestimento reparti").transform;
             BuildRepairs(game, layout, layout.Find("Pompe — collettore e valvole"));
             EditorUtility.SetDirty(game);
@@ -125,138 +125,52 @@ namespace HorrorAudio.Editor
         {
             var green = FirstRoomBuilder.Mat("Verde esodo",new Color(.14f,.62f,.34f),.10f,new Color(.12f,1.30f,.50f));
             var steel = Load("Acciaio brunito");
-            if (!game.ventFilter)
+            if (!HasWorkshopFilter(game))
+            {
+                if (game.ventHatch) Object.DestroyImmediate(game.ventHatch.parent.gameObject);
                 BuildVentRepair(game,layout.Find("Ventilazione — turbine e condotte"),steel,green);
+            }
             if (!game.pumpControls)
                 BuildPumpControls(game,pumps,steel,Load("Ocra di sicurezza"),Load("Pale"),green,Load("Signal"));
             if (game.exitGuideLights == null || game.exitGuideLights.Length == 0)
                 BuildExitGuides(game,layout,steel,green);
-            if (!game.serviceEntry)
-                BuildExitRoutes(game,steel,green);
         }
 
-        internal static readonly Rect[] ServiceRooms =
-        {
-            Rect.MinMaxRect(5.2f,-5.5f,7.6f,-4f),
-            Rect.MinMaxRect(1.4f,-7.9f,7.6f,-5.5f)
-        };
+        static readonly Vector3 WorkshopFilterPosition = new Vector3(-12.25f,1.43f,-10.36f);
 
-        static void BuildExitRoutes(FacilityGame game, Material steel, Material green)
-        {
-            var route = new GameObject("Passaggio di servizio").transform;
-            var concrete = Load("Concrete");
-            var deck = Load("Lamiera officina");
-            var amber = Load("Amber");
-            var warning = Load("Ocra di sicurezza");
-            var metal = Load("Metal");
-
-            var generator = GameObject.Find("03 - Generatore").transform;
-            var exit = GameObject.Find("04 - Uscita").transform;
-            generator.Find("Est sud").gameObject.SetActive(false);
-            exit.Find("Corridoio est").gameObject.SetActive(false);
-
-            foreach (var room in ServiceRooms)
-            {
-                var size = new Vector3(room.width+.04f,.3f,room.height+.04f);
-                Shape(route,"Pavimento",PrimitiveType.Cube,new Vector3(room.center.x,-.15f,room.center.y),size,deck,collider:true);
-                size.y = .20f;
-                Shape(route,"Soffitto",PrimitiveType.Cube,new Vector3(room.center.x,3.65f,room.center.y),size,concrete,collider:true);
-            }
-
-            WallAlongX("Parete generatore ovest",4f,5.2f,-4f);
-            WallAlongX("Parete generatore est",7.6f,13f,-4f);
-            WallAlongZ("Parete corridoio verso sala",1.4f,-5.5f,-4f);
-            WallAlongZ("Parete corridoio verso uscita",1.4f,-10f,-7.9f);
-            WallAlongX("Parete servizio sud",1.4f,7.6f,-7.9f);
-            WallAlongX("Parete servizio nord",1.4f,5.2f,-5.5f);
-            WallAlongZ("Parete servizio est",7.6f,-7.9f,-4f);
-            WallAlongZ("Parete rientro",5.2f,-5.5f,-4f);
-
-            game.serviceEntry = ServiceGate("Accesso servizio",new Vector3(6.4f,0,-4),180);
-            game.serviceJunction = ServiceGate("Raccordo uscita",new Vector3(1.4f,0,-6.7f),-90);
-            MountSign(route,"PASSAGGIO DI SERVIZIO",new Vector3(6.4f,3.34f,-3.825f),180,2.14f,.29f,steel);
-            MountSign(route,"USCITA",new Vector3(0,2.28f,-9.85f),180,1.30f,.29f,steel);
-            MountSign(route,"ALIMENTAZIONE USCITA",new Vector3(10.73f,2.36f,-3.85f),180,2.05f,.28f,steel);
-
-            game.mainRouteSwitch = RouteSwitch("USCITA ILLUMINATA",9.80f,green,out game.mainRouteIndicator);
-            game.serviceRouteSwitch = RouteSwitch("PASSAGGIO DI SERVIZIO",11.65f,amber,out game.serviceRouteIndicator);
-
-            foreach (var at in new[]
-            {
-                new Vector3(6.4f,3.50f,-4.88f),new Vector3(6.4f,3.50f,-6.68f),
-                new Vector3(4.10f,3.50f,-6.68f),new Vector3(2.15f,3.50f,-6.68f)
-            })
-            {
-                Shape(route,"Custodia emergenza",PrimitiveType.Cube,at,new Vector3(.70f,.13f,.24f),steel);
-                Shape(route,"Diffusore ambra",PrimitiveType.Cube,at+Vector3.down*.068f,new Vector3(.55f,.041f,.12f),amber);
-                var light = FirstRoomBuilder.Lamp("Luce di emergenza",at+Vector3.down*.50f,new Color(1f,.59f,.27f),.63f,3.65f,route);
-                light.shadows = LightShadows.None;
-            }
-
-            for (float x=2.05f;x<6.45f;x+=.60f)
-                Shape(route,"Linea di camminamento",PrimitiveType.Cube,new Vector3(x,.012f,-6.69f),new Vector3(.29f,.015f,.075f),warning);
-            for (float z=-6.1f;z>-7.0f;z-=.50f)
-                Shape(route,"Linea di camminamento",PrimitiveType.Cube,new Vector3(6.42f,.012f,z),new Vector3(.075f,.015f,.28f),warning);
-
-            void WallAlongX(string name,float left,float right,float z) =>
-                Shape(route,name,PrimitiveType.Cube,new Vector3((left+right)*.5f,1.8f,z),
-                    new Vector3(right-left+.06f,3.6f,.30f),concrete,collider:true);
-
-            void WallAlongZ(string name,float x,float south,float north) =>
-                Shape(route,name,PrimitiveType.Cube,new Vector3(x,1.8f,(south+north)*.5f),
-                    new Vector3(.30f,3.6f,north-south+.06f),concrete,collider:true);
-
-            PowerGate ServiceGate(string name,Vector3 position,float yaw)
-            {
-                var root = Group(route,name);
-                root.SetPositionAndRotation(position,Quaternion.Euler(0,yaw,0));
-                PanelPart(root,"Architrave",PrimitiveType.Cube,new Vector3(0,3.35f,0),new Vector3(2.45f,.50f,.35f),steel,collider:true);
-                Shape(root,"Serranda",PrimitiveType.Cube,root.TransformPoint(new Vector3(0,1.55f,0)),
-                    new Vector3(2.46f,3.14f,.26f),metal,root.eulerAngles,collider:true);
-                var gate = root.gameObject.AddComponent<PowerGate>();
-                gate.panel = root.Find("Serranda");
-                gate.openingAudio = "event:/gate-open";
-                GeometrySeals.FitGate(gate);
-                for (int i=0;i<5;i++)
-                {
-                    Shape(root,"Profilo serranda",PrimitiveType.Cube,root.TransformPoint(new Vector3(0,.50f+i*.55f,-.142f)),
-                        new Vector3(2.20f,.052f,.055f),steel,root.eulerAngles);
-                    root.GetChild(root.childCount-1).SetParent(gate.panel,true);
-                }
-                return gate;
-            }
-
-            Transform RouteSwitch(string title,float x,Material indicatorMaterial,out GameObject indicator)
-            {
-                var panel = Group(route,"Interruttore "+title);
-                panel.SetPositionAndRotation(new Vector3(x,1.47f,-3.76f),Quaternion.Euler(0,180,0));
-                PanelPart(panel,"Cassetta",PrimitiveType.Cube,Vector3.zero,new Vector3(.96f,.55f,.19f),steel,collider:true);
-                PanelPart(panel,"Leva",PrimitiveType.Cube,new Vector3(0,-.015f,-.145f),new Vector3(.13f,.24f,.11f),warning,collider:true);
-                MountSign(panel,title,new Vector3(x,1.98f,-3.85f),180,1.68f,.27f,steel);
-                var light = Group(panel,"Linea alimentata");
-                PanelPart(light,"Spia",PrimitiveType.Cube,new Vector3(.28f,.12f,-.105f),new Vector3(.12f,.064f,.025f),indicatorMaterial);
-                light.gameObject.SetActive(false);
-                indicator = light.gameObject;
-                return panel;
-            }
-        }
+        static bool HasWorkshopFilter(FacilityGame game) => game.ventHatch && game.ventFilter &&
+            (game.ventHatch.parent.position - WorkshopFilterPosition).sqrMagnitude < .0001f;
 
         static void BuildVentRepair(FacilityGame game, Transform vent, Material steel, Material green)
         {
-            var service = Group(vent,"Manutenzione condotta");
-            service.position = new Vector3(-10.65f,1.43f,3.20f);
+            var service = Group(vent,"Manutenzione condotta in officina");
+            float workshopEnd = WorkshopFilterPosition.z;
+            service.SetPositionAndRotation(WorkshopFilterPosition,Quaternion.Euler(0,-90,0));
             var paint = Load("Smalto macchine");
             var warning = Load("Ocra di sicurezza");
             var metal = Load("Metal");
             var amber = Load("Amber");
             var alongZ = new Vector3(90,0,0);
-            Shape(service,"Diramazione condotta",PrimitiveType.Cylinder,new Vector3(-10.65f,2.96f,2.10f),
-                new Vector3(.56f,1.53f,.56f),paint,alongZ);
-            Shape(service,"Giunto di derivazione",PrimitiveType.Cylinder,new Vector3(-10.65f,2.96f,3.50f),
-                new Vector3(.70f,.095f,.70f),steel,alongZ);
-            Shape(service,"Discesa filtro",PrimitiveType.Cylinder,new Vector3(-10.65f,2.44f,3.52f),
+            const float ductX = -11.25f, ductY = 2.96f, returnX = -12.55f;
+            Shape(service,"Diramazione condotta",PrimitiveType.Cylinder,new Vector3(ductX,ductY,-1.69f),
+                new Vector3(.56f,2.34f,.56f),paint,alongZ);
+            Shape(service,"Condotta in officina",PrimitiveType.Cylinder,new Vector3(ductX,ductY,-7.11f),
+                new Vector3(.56f,3.29f,.56f),paint,alongZ);
+            foreach (float z in new[] {-3.80f,-4.18f,-6.15f,-8.7f})
+                Shape(service,"Flangia condotta officina",PrimitiveType.Cylinder,new Vector3(ductX,ductY,z),
+                    new Vector3(.70f,.095f,.70f),steel,alongZ);
+            foreach (float z in new[] {-1.35f,-6.15f,-8.7f})
+            {
+                Shape(service,"Staffa a soffitto",PrimitiveType.Cube,new Vector3(ductX,3.40f,z),
+                    new Vector3(.12f,.34f,.14f),steel);
+                Shape(service,"Piastra staffa",PrimitiveType.Cube,new Vector3(ductX,3.54f,z),
+                    new Vector3(.36f,.06f,.30f),steel);
+            }
+            Shape(service,"Raccordo a parete",PrimitiveType.Cylinder,new Vector3(-11.90f,ductY,workshopEnd),
+                new Vector3(.56f,.76f,.56f),paint,TurnAlongX);
+            Shape(service,"Discesa filtro",PrimitiveType.Cylinder,new Vector3(returnX,2.44f,workshopEnd),
                 new Vector3(.53f,.62f,.53f),paint);
-            Shape(service,"Collare filtro",PrimitiveType.Cylinder,new Vector3(-10.65f,1.89f,3.52f),
+            Shape(service,"Collare filtro",PrimitiveType.Cylinder,new Vector3(returnX,1.89f,workshopEnd),
                 new Vector3(.65f,.095f,.65f),steel);
 
             PanelPart(service,"Fondo nicchia",PrimitiveType.Cube,new Vector3(0,0,.60f),new Vector3(.92f,.93f,.14f),metal);
@@ -268,23 +182,25 @@ namespace HorrorAudio.Editor
                 PanelPart(service,"Fianco nicchia",PrimitiveType.Cube,new Vector3(.44f*side,.02f,.30f),new Vector3(.11f,.86f,.63f),paint);
 
             var hatch = Group(service,"Sportello scorrevole filtro");
-            Shape(hatch,"Sportello",PrimitiveType.Cube,hatch.position,new Vector3(.84f,.72f,.075f),steel,collider:true);
+            Shape(hatch,"Sportello",PrimitiveType.Cube,hatch.position,new Vector3(.84f,.72f,.075f),steel,hatch.eulerAngles,collider:true);
+            MountSign(hatch,"FILTRO ARIA",hatch.TransformPoint(new Vector3(0,.15f,-.039f)),
+                hatch.eulerAngles.y,.76f,.19f,steel);
             PanelPart(hatch,"Maniglia",PrimitiveType.Cube,new Vector3(0,-.15f,-.062f),new Vector3(.36f,.077f,.09f),warning);
             var filter = Group(service,"Filtro ostruito");
             filter.localPosition = new Vector3(0,0,.21f);
-            Shape(filter,"Cartuccia",PrimitiveType.Cube,filter.position,new Vector3(.68f,.53f,.22f),metal,collider:true);
+            Shape(filter,"Cartuccia",PrimitiveType.Cube,filter.position,new Vector3(.68f,.53f,.22f),metal,filter.eulerAngles,collider:true);
             for (int ridge = 0; ridge < 7; ridge++)
                 PanelPart(filter,"Piega filtro",PrimitiveType.Cube,new Vector3(-.25f+ridge*.083f,0,-.122f),
                     new Vector3(.028f,.40f,.046f),warning,new Vector3(0,12,0));
 
             var outlet = Group(service,"Griglia indicatrice");
-            outlet.position = new Vector3(-9.74f,1.59f,3.78f);
+            outlet.localPosition = new Vector3(-.92f,.20f,.57f);
             PanelPart(outlet,"Cornice griglia",PrimitiveType.Cube,Vector3.zero,new Vector3(.65f,.50f,.15f),steel);
             var vane = Group(outlet,"Aletta di flusso");
             vane.localPosition = new Vector3(0,.135f,-.12f);
             PanelPart(vane,"Deflettore",PrimitiveType.Cube,new Vector3(0,-.128f,0),new Vector3(.53f,.27f,.048f),paint);
             PanelPart(vane,"Bordo riflettente",PrimitiveType.Cube,new Vector3(0,-.235f,-.034f),new Vector3(.48f,.026f,.018f),warning);
-            MountSign(service,"FILTRO ARIA",new Vector3(-9.72f,2.25f,3.85f),0,1.03f,.25f,steel);
+
 
             var signal = Group(service,"Origine guasto filtro");
             signal.localPosition = new Vector3(0,.35f,-.15f);
@@ -354,10 +270,10 @@ namespace HorrorAudio.Editor
         }
 
         static void PanelPart(Transform parent,string name,PrimitiveType type,Vector3 position,Vector3 size,
-            Material material,Vector3 rotation=default,bool collider=false)
+            Material material,Vector3 rotation=default)
         {
             Shape(parent,name,type,parent.TransformPoint(position),size,material,
-                (parent.rotation*Quaternion.Euler(rotation)).eulerAngles,collider);
+                (parent.rotation*Quaternion.Euler(rotation)).eulerAngles);
         }
 
         static void BuildExitGuides(FacilityGame game, Transform layout, Material steel, Material green)

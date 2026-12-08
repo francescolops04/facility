@@ -80,7 +80,7 @@ namespace HorrorAudio
                 case 0:
                     if (!TurbineStarted) return "Ventilazione · Tieni premuto E sul quadro per avviare la turbina.";
                     return VentHatchOpen ? "Ventilazione · Rimuovi il filtro ostruito."
-                        : "Ventilazione · Segui il rumore della condotta e apri lo sportello.";
+                        : "Ventilazione · Segui il rumore nell’officina e cerca lo sportello.";
                 case 1:
                     if (!pumpControls) return "Pompe · Al bivio segui il segnale e trova il quadro attivo.";
                     if (WrongValveFeedback) return "La pressione non scende. Ascolta e prova l’altro ramo.";
@@ -89,13 +89,12 @@ namespace HorrorAudio
                 case 2: return HasFuse ? "Generatore · Porta il fusibile al generatore e inseriscilo con E."
                     : FuseCabinetOpen || !fuseCabinetDoor ? "Generatore · Recupera il fusibile nel deposito ricambi."
                     : "Generatore · Segui il segnale ovattato nel deposito ricambi.";
-                default: return ExitObjective();
+                default: return "Raggiungi l’uscita verde.";
             }
         }
 
         string DevicePrompt(DeviceBeacon aimed)
         {
-            if (ExitRoutePrompt() is string route) return route;
             if (VentRepairPrompt() is string repair) return repair;
             if (AimedPumpValve() >= 0) return PumpPressureReleased ? "PRESSIONE SCARICATA" : "[ E ]  GIRA LA VALVOLA";
             if (AimingAtFuseCabinet()) return "[ E ]  APRI L’ARMADIETTO";

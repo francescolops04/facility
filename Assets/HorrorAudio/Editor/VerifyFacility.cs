@@ -27,14 +27,6 @@ namespace HorrorAudio.Editor
             Run();
         }
 
-        public static void VerifyRoutes()
-        {
-            DepartmentLayout.InstallRepairs();
-            if (!GeometrySeals.Inspect("percorsi-uscita").Passed)
-                throw new InvalidOperationException("Giunzioni del passaggio da controllare.");
-            VerifyPlaythrough();
-        }
-
         public static void VerifyDepartments()
         {
             DepartmentLayout.Apply();
