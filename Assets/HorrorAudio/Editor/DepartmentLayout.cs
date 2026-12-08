@@ -112,7 +112,9 @@ namespace HorrorAudio.Editor
             FacilityBuilder.Open();
             var game = Object.FindAnyObjectByType<FacilityGame>();
             if (!game) throw new InvalidOperationException("Facility non aperta.");
-            if (game.pumpControls && game.exitGuideLights.Length > 0 && HasWorkshopFilter(game)) return;
+            var soundscape = Object.FindAnyObjectByType<FacilitySoundscape>();
+            if (game.pumpControls && game.exitGuideLights.Length > 0 && HasWorkshopFilter(game) &&
+                soundscape && soundscape.workshopGrate) return;
             var layout = GameObject.Find("Allestimento reparti").transform;
             BuildRepairs(game, layout, layout.Find("Pompe — collettore e valvole"));
             EditorUtility.SetDirty(game);
@@ -134,6 +136,65 @@ namespace HorrorAudio.Editor
                 BuildPumpControls(game,pumps,steel,Load("Ocra di sicurezza"),Load("Pale"),green,Load("Signal"));
             if (game.exitGuideLights == null || game.exitGuideLights.Length == 0)
                 BuildExitGuides(game,layout,steel,green);
+            var soundscape = Object.FindAnyObjectByType<FacilitySoundscape>();
+            if (soundscape && !soundscape.workshopGrate)
+                BuildWorkshopRoutes(layout,soundscape,steel);
+        }
+
+        static void BuildWorkshopRoutes(Transform layout,FacilitySoundscape soundscape,Material steel)
+        {
+            var routes = Group(layout,"Percorsi officina");
+            var deck = Load("Lamiera officina");
+            var paint = Load("Smalto macchine");
+            var metal = Load("Metal");
+            var ochre = Load("Ocra di sicurezza");
+            var amber = Load("Amber");
+
+            // The cabinet bank separates the north shortcut from a winding route by the workbenches.
+            Shape(routes,"Compressore",PrimitiveType.Cube,new Vector3(-7.94f,1.12f,-6.92f),
+                new Vector3(1.56f,2.24f,1.64f),paint,collider:true);
+            Shape(routes,"Armadio convertitori",PrimitiveType.Cube,new Vector3(-6.73f,1.30f,-6.92f),
+                new Vector3(.90f,2.60f,1.64f),steel,collider:true);
+            Shape(routes,"Separatore filtri",PrimitiveType.Cube,new Vector3(-5.57f,1.02f,-6.92f),
+                new Vector3(1.48f,2.04f,1.64f),paint,collider:true);
+
+            foreach (float x in new[] {-8.26f,-7.61f,-5.91f,-5.28f})
+            {
+                Shape(routes,"Cornice manutenzione",PrimitiveType.Cube,new Vector3(x,1.13f,-6.08f),
+                    new Vector3(.43f,1.24f,.07f),metal);
+                for (int louver=0;louver<4;louver++)
+                    Shape(routes,"Feritoia",PrimitiveType.Cube,new Vector3(x,1.38f-louver*.12f,-6.035f),
+                        new Vector3(.35f,.036f,.026f),steel);
+            }
+            Shape(routes,"Tubo superiore",PrimitiveType.Cylinder,new Vector3(-6.71f,2.43f,-6.87f),
+                new Vector3(.22f,1.75f,.22f),metal,TurnAlongX);
+            foreach (var joint in new[] {new Vector3(-8.27f,2.30f,-6.87f),new Vector3(-5.30f,2.23f,-6.87f)})
+                Shape(routes,"Raccordo quadro",PrimitiveType.Cylinder,joint,new Vector3(.18f,.21f,.18f),steel);
+
+            // The plates flank a sheltered recess without closing the southern way around the bank.
+            Shape(routes,"Paratia nicchia lato ovest",PrimitiveType.Cube,new Vector3(-7.58f,1.18f,-8.32f),
+                new Vector3(.22f,2.36f,1.32f),steel,collider:true);
+            Shape(routes,"Paratia nicchia lato est",PrimitiveType.Cube,new Vector3(-5.08f,1.12f,-8.13f),
+                new Vector3(.22f,2.24f,.91f),steel,collider:true);
+            Shape(routes,"Staffe lampada nicchia",PrimitiveType.Cube,new Vector3(-6.65f,2.13f,-7.79f),
+                new Vector3(.86f,.18f,.16f),metal);
+            Shape(routes,"Lampada paratia",PrimitiveType.Cube,new Vector3(-6.65f,2.075f,-7.895f),
+                new Vector3(.71f,.065f,.085f),amber);
+            var nookLight = FirstRoomBuilder.Lamp("Luce nicchia",new Vector3(-6.65f,1.99f,-8.15f),
+                new Color(.90f,.65f,.38f),.75f,2.45f,routes);
+            nookLight.shadows = LightShadows.None;
+
+            var grating = Group(routes,"Passerella grigliata");
+            Shape(grating,"Piano grigliato",PrimitiveType.Cube,new Vector3(-6.78f,.006f,-5.12f),
+                new Vector3(3.88f,.016f,1.97f),metal,collider:true);
+            soundscape.workshopGrate = grating.GetComponentInChildren<BoxCollider>();
+            for (float x=-8.61f;x<-4.89f;x+=.19f)
+                Shape(grating,"Listello grigliato",PrimitiveType.Cube,new Vector3(x,.020f,-5.12f),
+                    new Vector3(.037f,.014f,1.94f),deck);
+            foreach (float x in new[] {-8.69f,-4.86f})
+                Shape(grating,"Bordo di sicurezza",PrimitiveType.Cube,new Vector3(x,.022f,-5.12f),
+                    new Vector3(.065f,.017f,1.97f),ochre);
+            EditorUtility.SetDirty(soundscape);
         }
 
         static readonly Vector3 WorkshopFilterPosition = new Vector3(-12.25f,1.43f,-10.36f);

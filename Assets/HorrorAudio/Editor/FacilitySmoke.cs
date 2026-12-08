@@ -162,7 +162,8 @@ namespace HorrorAudio.Editor
                     Check(!RouteExists(game,new Vector3(0,.05f,-7)),"Uscita fisicamente bloccata");
                     Place(game,Approach(game.devices[1]),game.devices[1].transform.position+Vector3.up*1.1f);
                     Check(!game.TryActivate() && game.ActivatedCount==0,"Dispositivo fuori sequenza non attivabile");
-                    Check(RouteExists(game,new Vector3(-6,0,-8)), "Officina raggiungibile dalla guardiola");
+                    Check(RouteExists(game,new Vector3(-6f,0,-8.5f)), "Officina raggiungibile dalla guardiola");
+                    CheckWorkshopRoutes(game);
                     Check(RouteExists(game,Approach(game.devices[0]), true), "Ventilazione raggiungibile passando per officina con accesso diretto escluso");
                     Check(RouteExists(game,Approach(game.devices[0])),"Percorso fisico al primo dispositivo libero");
                     var ventApproach = VentServiceApproach(game);
@@ -377,31 +378,64 @@ namespace HorrorAudio.Editor
             SessionState.SetInt(Key,4);
         }
 
+        static void CheckWorkshopRoutes(FacilityGame game)
+        {
+            var workshop = Rect.MinMaxRect(-12.85f,-11.85f,-1.55f,-4.15f);
+            var fromVent = new Vector3(-9.95f,0,-4.75f);
+            var towardPumps = new Vector3(-2.65f,0,-4.75f);
+            var alcove = new Vector3(-6f,0,-8.5f);
+            bool InsideWorkshop(Vector3 p) => workshop.Contains(new Vector2(p.x,p.z));
+            bool CrossesMiddle(Vector3 p) => Mathf.Abs(p.x+6.5f) < .26f;
+
+            float shortcut = RouteDistance(game,towardPumps,false,fromVent,
+                p => InsideWorkshop(p) && (!CrossesMiddle(p) || p.z > -6.10f));
+            float detour = RouteDistance(game,towardPumps,false,fromVent,
+                p => InsideWorkshop(p) && (!CrossesMiddle(p) || p.z < -7.75f));
+            Check(shortcut > 0 && detour >= shortcut+2f,
+                FormattableString.Invariant($"Vie distinte fino alla sala controllo: griglia {shortcut:F1} m, giro {detour:F1} m"));
+            Check(RouteDistance(game,alcove,false,fromVent,p => InsideWorkshop(p) &&
+                (!CrossesMiddle(p) || p.z < -7.75f)) > 0,"Nicchia raggiungibile dalla via lunga");
+            Check(RouteDistance(game,towardPumps,false,fromVent,p => InsideWorkshop(p) &&
+                (!CrossesMiddle(p) || (p.z >= -7.73f && p.z <= -6.10f))) < 0,
+                "I macchinari impediscono di attraversare direttamente il centro");
+
+            var soundscape = FacilitySoundscape.Current;
+            Check(soundscape && soundscape.workshopGrate &&
+                soundscape.UsesGrateSurface(new Vector3(-6.5f,0,-5.15f)) &&
+                !soundscape.UsesGrateSurface(alcove), "La passerella usa il timbro della griglia e la nicchia quello della lamiera");
+        }
+
         // Flood-fill a physical clearance grid using actual scene colliders and floor support.
         // This catches sealed doorways or disconnected rooms that a teleport-only test would miss.
-        static bool RouteExists(FacilityGame game,Vector3 target,bool excludeDirect=false,Vector3? origin=null)
+        static bool RouteExists(FacilityGame game,Vector3 target,bool excludeDirect=false,Vector3? origin=null) =>
+            RouteDistance(game,target,excludeDirect,origin ?? Vector3.zero) >= 0;
+
+        static float RouteDistance(FacilityGame game,Vector3 target,bool excludeDirect,Vector3 from,
+            Func<Vector3,bool> allowed=null)
         {
-            var from = origin ?? Vector3.zero;
             var start = new Vector2Int(Mathf.RoundToInt(from.x*2),Mathf.RoundToInt(from.z*2));
             var end = new Vector2Int(Mathf.RoundToInt(target.x*2),Mathf.RoundToInt(target.z*2));
-            var queue=new Queue<Vector2Int>();var seen=new HashSet<Vector2Int>();queue.Enqueue(start);seen.Add(start);
+            var queue=new Queue<(Vector2Int point,int steps)>();
+            var seen=new HashSet<Vector2Int>();
+            queue.Enqueue((start,0));seen.Add(start);
             Vector2Int[] directions={Vector2Int.up,Vector2Int.down,Vector2Int.left,Vector2Int.right};
             var own=game.player.GetComponent<CharacterController>();
             while(queue.Count>0)
             {
-                var p=queue.Dequeue();if(p==end)return true;
+                var (p,steps)=queue.Dequeue();if(p==end)return steps*.5f;
                 foreach(var dir in directions)
                 {
                     var n=p+dir;if(n.x < -27 || n.x > 27 || n.y < -24 || n.y > 27 || !seen.Add(n))continue;
                     var pos=new Vector3(n.x*.5f,0,n.y*.5f);
+                    if (allowed != null && !allowed(pos)) continue;
                     if(excludeDirect && Mathf.Abs(pos.x+4)<.51f && Mathf.Abs(pos.z)<4)continue;
                     if(!Physics.Raycast(pos+Vector3.up*.15f,Vector3.down,.3f))continue;
                     bool blocked=false;
                     foreach(var c in Physics.OverlapCapsule(pos+Vector3.up*.4f,pos+Vector3.up*1.5f,.31f,~0,QueryTriggerInteraction.Ignore))if(c!=own){blocked=true;break;}
-                    if(!blocked)queue.Enqueue(n);
+                    if(!blocked)queue.Enqueue((n,steps+1));
                 }
             }
-            return false;
+            return -1f;
         }
         static void Finish(bool success)
         {

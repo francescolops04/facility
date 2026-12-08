@@ -10,6 +10,7 @@ namespace HorrorAudio
         public FacilityGame game;
         public FirstRoomPlayer player;
         public float stepDistance=1.25f;
+        public BoxCollider workshopGrate;
         public bool Ready { get; private set; }
         public string Issue { get; private set; }
         public int FootstepsPlayed { get; private set; }
@@ -106,16 +107,26 @@ namespace HorrorAudio
             powerGuideLevel=Mathf.MoveTowards(powerGuideLevel,guide ? Mathf.Lerp(.80f,.53f,distance) : 1f,rate);
             air.setVolume(duck*airGuideLevel);power.setVolume(duck*powerGuideLevel);
         }
+        internal bool UsesGrateSurface(Vector3 position)
+        {
+            if (workshopGrate)
+            {
+                var bounds = workshopGrate.bounds;
+                if (bounds.Contains(new Vector3(position.x,bounds.center.y,position.z))) return true;
+            }
+            return position.z > 4 && Mathf.Abs(position.x) < 4;
+        }
+
         public bool PlayFootstep()
         {
             int selected=steps.Next();
             float guideTrim=GuideIsActive ? .84f : 1f;
             var pos = player.transform.position;
             bool plate = pos.x < -1.4f && pos.z < -4;
-            bool grate = pos.z > 4 && Mathf.Abs(pos.x) < 4;
+            bool grate = UsesGrateSurface(pos);
             if (!PumpStudy.Active && (plate || grate))
             {
-                int kind = plate ? 0 : 1;
+                int kind = grate ? 1 : 0;
                 try
                 {
                     if (!treads[kind].hasHandle())
