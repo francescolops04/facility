@@ -26,3 +26,5 @@ FMODProject/**/.unsaved/
 /Studio/Raccoglitore_Hostinger.zip
 __pycache__/
 *.py[cod]
+
+/.venv-studio/
