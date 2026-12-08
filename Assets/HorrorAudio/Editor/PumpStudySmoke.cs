@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 using FMODUnity;
@@ -25,9 +26,41 @@ namespace HorrorAudio.Editor
             if (EditorApplication.isPlaying) throw new InvalidOperationException("Fermare Play");
             ValidateSchedules();
             FacilityBuilder.Open();
+            ExportMap();
             File.WriteAllText("Automation/pump-smoke.txt", "RUNNING\n");
             SessionState.SetInt(Key, 1);
             EditorApplication.isPlaying = true;
+        }
+
+        [Serializable] sealed class Map
+        {
+            public float cellSize = .125f;
+            public float left = -4f, bottom = 2.5f, right = 4f, top = 12.5f;
+            public Vector2 start = new Vector2(0, 2.8f);
+            public Vector2 fork = new Vector2(0, 7.3f);
+            public Vector2 leftTarget = new Vector2(-2.8f, 11.45f);
+            public Vector2 rightTarget = new Vector2(2.8f, 11.45f);
+            public Vector2 pipe = new Vector2(3.65f, 7.5f);
+            public List<Vector2> walls = new List<Vector2>();
+        }
+
+        static void ExportMap()
+        {
+            var game = UnityEngine.Object.FindAnyObjectByType<FacilityGame>();
+            var map = new Map();
+            Physics.SyncTransforms();
+            for (float x = map.left + map.cellSize / 2; x < map.right; x += map.cellSize)
+            for (float z = map.bottom + map.cellSize / 2; z < map.top; z += map.cellSize)
+            {
+                var cell = Physics.OverlapBox(new Vector3(x, 1.15f, z), Vector3.one * (map.cellSize / 2),
+                    Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
+                if (Array.Exists(cell, collider =>
+                    !collider.transform.IsChildOf(game.entryGates[1].panel) &&
+                    (!game.pumpControls || !collider.transform.IsChildOf(game.pumpControls.transform)) &&
+                    !collider.transform.IsChildOf(game.devices[1].transform)))
+                    map.walls.Add(new Vector2(x, z));
+            }
+            File.WriteAllText("Automation/pump-map.json", JsonUtility.ToJson(map));
         }
 
         static void ValidateSchedules()
@@ -93,6 +126,14 @@ namespace HorrorAudio.Editor
                         Vector3 start = new Vector3(x, .9f, 6);
                         if (Physics.SphereCast(start, .3f, Vector3.forward, out _, 4.5f)) throw new Exception("Ramo bloccato");
                     }
+                    if (PumpStudy.HasDistractor)
+                    {
+                        var cc = game.player.GetComponent<CharacterController>();
+                        cc.enabled = false;
+                        game.player.transform.position = new Vector3(0, .05f, 6);
+                        cc.enabled = true;
+                        Physics.SyncTransforms();
+                    }
                     RuntimeManager.StudioSystem.getEvent(pump.AudioEvent, out var desc);
                     desc.getInstanceList(out var voices);
                     if (voices.Length != 1 || voices[0].getChannelGroup(out var group) != FMOD.RESULT.OK ||
@@ -143,6 +184,9 @@ namespace HorrorAudio.Editor
                 game.study.Measure(.2f, true);
                 if (!game.study.Finished) throw new Exception("Ricerca incompleta");
                 game.study.Hear(2);
+                game.study.ReportOtherSound(PumpStudy.HasDistractor ? 3 : 1);
+                if (Directory.GetFiles(PumpStudy.Folder, "*-ascolto-*.json").Length != completed + 1)
+                    throw new Exception("Risposta al distrattore non salvata");
                 var dir = Path.Combine(PumpStudy.Folder, "Monitoraggio");
                 var lines = File.ReadAllLines(Directory.GetFiles(dir, "*-cronologia.csv")[0]);
                 bool metered = Array.Exists(lines, line => line.Contains(",campione,") && !line.EndsWith(","));
@@ -159,7 +203,7 @@ namespace HorrorAudio.Editor
                 File.AppendAllText("Automation/pump-smoke.txt", "PASS " + row.rendering + " lato " + row.targetSide + " colpo " + row.distractorPlanned + " picco " + peak.ToString("G4") + "\n");
                 double leftMinusRight = 10 * Math.Log10(energyLeft / energyRight);
                 double level = 10 * Math.Log10((energyLeft + energyRight) / (2 * samples));
-                File.AppendAllText("Automation/pump-smoke.txt", FormattableString.Invariant($"  Livello RMS {level:F2} dBFS; sinistra meno destra {leftMinusRight:F2} dB\n"));
+                File.AppendAllText("Automation/pump-smoke.txt", FormattableString.Invariant($"  {(PumpStudy.HasDistractor ? "Bivio" : "Partenza")}: RMS {level:F2} dBFS; sinistra meno destra {leftMinusRight:F2} dB\n"));
                 if (samples == 0 || double.IsNaN(leftMinusRight) || leftMinusRight * PumpStudy.Side >= 0)
                     throw new Exception("Direzione del segnale incoerente");
                 levels[PumpStudy.Stereo ? 1 : 0, PumpStudy.Side < 0 ? 0 : 1, PumpStudy.HasDistractor ? 1 : 0] = level;
@@ -170,10 +214,10 @@ namespace HorrorAudio.Editor
                     for (int side = 0; side < 2; side++)
                     for (int hit = 0; hit < 2; hit++)
                         if (Math.Abs(levels[0, side, hit] - levels[1, side, hit]) > 1.5)
-                            throw new Exception("Livelli non confrontabili alla partenza");
+                            throw new Exception("Livelli non confrontabili alla partenza o al bivio");
                     foreach (int rating in new[] { 1, 2, 3, 4 }) game.study.Rate(rating);
                     var survey = Directory.GetFiles(PumpStudy.Folder, "*-questionario.json");
-                    if (survey.Length != 1 || !File.ReadAllText(survey[0]).Contains("\"involvement\": 4"))
+                    if (survey.Length != 1 || !File.ReadAllText(survey[0]).Contains("\"involvement\":4"))
                         throw new Exception("Questionario non salvato");
                     File.WriteAllText("Automation/pump-smoke.txt", "SUCCESS otto prove simulate; nessun dato utente\nDati sintetici: " + PumpStudy.Folder + "\n" + File.ReadAllText("Automation/pump-smoke.txt").Replace("RUNNING\n", ""));
                     game.study.Leave();

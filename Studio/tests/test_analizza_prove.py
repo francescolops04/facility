@@ -60,6 +60,17 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(self.output()[0]['delta_metri_Meta_meno_stereo'], '')
         self.assertEqual(self.output()[0]['timeout'], '1')
 
+    def test_primary_scores_timeout_with_no_turn_and_reports_incomplete_blocks(self):
+        self.edit("outcome", "timeout")
+        self.edit("firstSide", 0)
+        self.edit("firstSideSeconds", -1)
+        self.edit("pipeBeforeFirstSide", False)
+        row = self.output()[0]
+        self.assertEqual(float(row["delta_prima_svolta_Meta_pp"]), -25)
+        self.assertEqual(row["delta_metri_Meta_meno_stereo"], "")
+        self.edit("outcome", "audio_error")
+        self.assertEqual(self.output()[0]["delta_prima_svolta_Meta_pp"], "")
+
     def test_legacy_and_new_separate(self):
         fixture(self.path,'old',True)
         rows=self.output()

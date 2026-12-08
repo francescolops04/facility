@@ -33,16 +33,48 @@ namespace HorrorAudio
         double began, nextSample, nextSave;
         bool paused;
 
+        internal static void ResumePending()
+        {
+            if (Application.isBatchMode || service) return;
+            var folder = Path.Combine(Application.persistentDataPath, "PartiteDaInviare");
+            if (Directory.Exists(folder) && Directory.GetFiles(folder, "*.json").Length > 0) StartService();
+        }
+
+        static GameplayRecorder StartService()
+        {
+            if (service) return service;
+            service = new GameObject("Raccolta sessioni").AddComponent<GameplayRecorder>();
+            DontDestroyOnLoad(service.gameObject);
+            service.queue = Path.Combine(Application.persistentDataPath, "PartiteDaInviare");
+            Directory.CreateDirectory(service.queue);
+            service.StartCoroutine(service.SendQueued());
+            return service;
+        }
+
+        [Serializable] sealed class StudyPacket
+        {
+            public int schema = 2, sequence;
+            public string session, kind;
+            public string record;
+        }
+
+        internal static void QueueStudy(string session, int sequence, string kind, string record)
+        {
+            var uploader = StartService();
+            var payload = new StudyPacket { session = session, sequence = sequence, kind = kind, record = record };
+            uploader.WritePacket(session, sequence, JsonUtility.ToJson(payload));
+        }
+
+        void WritePacket(string session, int sequence, string json)
+        {
+            string path = Path.Combine(queue, session+"-"+sequence.ToString("D5")+".json");
+            File.WriteAllText(path+".tmp",json);
+            File.Move(path+".tmp",path);
+        }
+
         internal static GameplayRecorder Begin(FacilityGame owner)
         {
-            if (!service)
-            {
-                service = new GameObject("Raccolta sessioni").AddComponent<GameplayRecorder>();
-                DontDestroyOnLoad(service.gameObject);
-                service.queue=Path.Combine(Application.persistentDataPath,"PartiteDaInviare");
-                Directory.CreateDirectory(service.queue);
-                service.StartCoroutine(service.SendQueued());
-            }
+            StartService();
             service.game=owner;
             service.packet=new Packet{session=Guid.NewGuid().ToString("N")};
             service.began=Time.realtimeSinceStartupAsDouble;
@@ -107,11 +139,9 @@ namespace HorrorAudio
         void Flush()
         {
             if(packet==null || packet.events.Count==0)return;
-            string path=Path.Combine(queue,packet.session+"-"+packet.sequence.ToString("D5")+".json");
             try
             {
-                File.WriteAllText(path+".tmp",JsonUtility.ToJson(packet));
-                File.Move(path+".tmp",path);
+                WritePacket(packet.session,packet.sequence,JsonUtility.ToJson(packet));
                 packet.sequence++;packet.events.Clear();
             }
             catch(IOException e){Debug.LogWarning("Salvataggio sessione: "+e.Message);}
@@ -147,7 +177,17 @@ namespace HorrorAudio
                         try{ack=JsonUtility.FromJson<Receipt>(post.downloadHandler.text);}catch(ArgumentException){}
                     }
                     if(ack==null || Path.GetFileNameWithoutExtension(file)!=ack.received+"-"+ack.sequence.ToString("D5"))
-                    {failed=true;break;}
+                    {
+                        if (post.responseCode == 400 || post.responseCode == 409 || post.responseCode == 413 || post.responseCode == 415 || post.responseCode == 422)
+                        {
+                            var rejected = Path.Combine(queue, "Rifiutati");
+                            Directory.CreateDirectory(rejected);
+                            File.Move(file, Path.Combine(rejected, Guid.NewGuid().ToString("N") + "-" + Path.GetFileName(file)));
+                            continue;
+                        }
+                        failed=true;
+                        break;
+                    }
                     File.Delete(file);
                 }
                 delay=failed?Math.Min(60,delay*2):1;

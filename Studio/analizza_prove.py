@@ -77,7 +77,7 @@ def validate_trial(row, count):
             raise ValueError("Posizione del colpo incoerente")
 
 
-def load(cartelle):
+def load(cartelle, listening=None):
     trials, surveys, heard, sessions = {}, {}, {}, {}
     for folder in cartelle:
         if not folder.is_dir():
@@ -88,6 +88,20 @@ def load(cartelle):
                 if not isinstance(row, dict) or not isinstance(row.get("session"), str) or not row["session"].strip():
                     raise ValueError("Sessione mancante")
                 session = row["session"]
+                if "heardGuide" in row:
+                    key = (session, row.get("number"))
+                    value = row["heardGuide"]
+                    if (not integer(key[1], range(1, 9)) or value not in HEARD[1:]
+                        or not integer(row.get("heardOtherSound"), (1, 2, 3))
+                        or key in heard and heard[key] != value):
+                        raise ValueError("Risposta d'ascolto invalida o discordante")
+                    if listening is not None:
+                        other = row["heardOtherSound"]
+                        if key in listening and listening[key] != other:
+                            raise ValueError("Risposta al distrattore discordante")
+                        listening[key] = other
+                    heard[key] = value
+                    continue
                 protocol, count = metadata(row)
                 signature = (protocol, row.get("schedule") if count == 8 else None)
                 if session in sessions and sessions[session] != signature:
@@ -123,12 +137,45 @@ def load(cartelle):
     return trials, surveys, heard, sessions
 
 
-def analizza(cartelle):
+def score_primary(rows):
+    """Difference in correct first choices, paired by side and distractor."""
+    valid = {
+        (r["rendering"], r["targetSide"], r["distractorPlanned"]): int(r["firstSide"] == r["targetSide"])
+        for r in rows if r["outcome"] in ("found", "timeout")
+    }
+    cells = [(side, hit) for side in (-1, 1) for hit in (False, True)]
+    if not all((mode, *cell) in valid for mode in MODES for cell in cells):
+        return None
+    by_hit = {
+        hit: statistics.mean(valid[MODES[0], side, hit] - valid[MODES[1], side, hit] for side in (-1, 1))
+        for hit in (False, True)
+    }
+    distractor = statistics.mean(
+        valid[mode, side, True] - valid[mode, side, False] for mode in MODES for side in (-1, 1)
+    )
+    return statistics.mean(by_hit.values()), distractor, by_hit[True] - by_hit[False], valid
+
+
+def interval(values, samples=5000):
+    if len(values) < 2:
+        return None
+    rng = random.Random(2026)
+    means = sorted(statistics.mean(rng.choices(values, k=len(values))) for _ in range(samples))
+    return means[int(.025 * samples)], means[int(.975 * samples) - 1]
+
+
+def analizza(cartelle, simulati=False):
     trials, surveys, heard, sessions = load(cartelle)
+    real = {r["session"] for r in trials.values() if bool(r.get("simulated", False)) == simulati}
+    if not real:
+        raise ValueError("Nessuna prova compatibile con il tipo di dati richiesto")
+    sessions = {key: value for key, value in sessions.items() if key in real}
+    trials = {key: value for key, value in trials.items() if key[0] in real}
     writer = csv.writer(sys.stdout)
     writer.writerow(["sessione", "protocollo", "prove_attese", "prove", "trovate", "timeout", "interrotte", "errori_audio",
                      "prime_svolte_corrette", "nessuna_svolta", "questionario", "colpi_prima_svolta", "colpi_senza_precedenza_confermata",
-                     "delta_metri_Meta_meno_stereo", "delta_metri_colpo_meno_senza", "interazione_metri"])
+                     "delta_metri_Meta_meno_stereo", "delta_metri_colpo_meno_senza", "interazione_metri",
+                     "delta_prima_svolta_Meta_pp", "delta_prima_svolta_colpo_pp", "interazione_prima_svolta_pp"])
     differences = defaultdict(list)
     for session in sorted(sessions):
         protocol, _ = sessions[session]
@@ -148,9 +195,11 @@ def analizza(cartelle):
         behavioral = [r for r in rows if r["outcome"] in ("found", "timeout")]
         planned = [r for r in behavioral if r.get("distractorPlanned")]
         before = sum(r["pipeBeforeFirstSide"] for r in planned)
+        choice = score_primary(rows) if count == 8 else None
         writer.writerow([session, protocol, count, len(rows), *[sum(r["outcome"] == outcome for r in rows) for outcome in OUTCOMES],
                          sum(r["firstSide"] == r["targetSide"] for r in behavioral), sum(r["firstSide"] == 0 for r in behavioral),
-                         int(session in surveys), before if count == 8 else "", len(planned) - before if count == 8 else "", delta, hit_delta, interaction])
+                         int(session in surveys), before if count == 8 else "", len(planned) - before if count == 8 else "", delta, hit_delta, interaction,
+                         *([round(x * 100, 2) for x in choice[:3]] if choice else ["", "", ""])])
     print(f"{len(trials)} prove. Distanze complete: soltanto tutte le condizioni con esito found; colpi assenti, tardivi o senza svolta restano segnalati, senza esclusioni automatiche.", file=sys.stderr)
     for protocol in sorted({p for p, _ in sessions.values()}):
         for mode in MODES:
@@ -176,6 +225,7 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     try:
-        analizza([Path(p).expanduser() for p in sys.argv[1:]])
+        paths = [Path(p).expanduser() for p in sys.argv[1:] if p != "--simulati"]
+        analizza(paths, "--simulati" in sys.argv[1:])
     except (ValueError, OSError, KeyError, TypeError) as error:
         sys.exit(f"Analisi interrotta: {error}")

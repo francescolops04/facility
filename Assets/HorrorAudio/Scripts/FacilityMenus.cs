@@ -1,4 +1,6 @@
+using System.Collections;
 using UnityEngine;
+using UnityEngine.Networking;
 
 namespace HorrorAudio
 {
@@ -6,6 +8,29 @@ namespace HorrorAudio
     {
         GUIStyle headline, title, body, muted, small, button, primary, toggle;
         GUIStyle hudObjective, hudHint, hudObjectiveShadow, hudHintShadow;
+        string studyOrder = "";
+        bool studyUploadAvailable;
+        string studyUploadStatus = "Checking online collection…";
+
+        void OpenStudy()
+        {
+            SetScreen(ScreenState.StudySetup);
+            studyUploadAvailable = false;
+            studyUploadStatus = "Checking online collection…";
+            StartCoroutine(CheckStudyUpload());
+        }
+
+        IEnumerator CheckStudyUpload()
+        {
+            using var request = UnityWebRequest.Get(GameplayRecorder.Endpoint + "?capability=study-v2");
+            request.timeout = 5;
+            request.redirectLimit = 0;
+            yield return request.SendWebRequest();
+            studyUploadAvailable = request.result == UnityWebRequest.Result.Success &&
+                request.downloadHandler.text == "facility-study-v2";
+            studyUploadStatus = studyUploadAvailable ? "Online collection available." :
+                "Online collection unavailable. You can save the study locally.";
+        }
         Texture2D buttonIdle, buttonHover, buttonAccent;
         static readonly Color Accent=new Color(.46f,.82f,.78f);
         static Texture2D Fill(Color color)
@@ -64,15 +89,42 @@ namespace HorrorAudio
                 GUI.Label(new Rect(x-4,y+30,650,90),"FACILITY",headline);
                 GUI.Label(new Rect(x,y+128,560,65),"Follow the signals.\nGet the facility back online.",muted);
                 if(Button(x,y+223,320,"Play",true))OpenPlay();
-                if(Button(x,y+285,320,"Settings"))OpenSettings();
-                if(Button(x,y+347,320,"Quit"))QuitGame();
+                if(Button(x,y+285,320,"Listening study"))OpenStudy();
+                if(Button(x,y+347,320,"Settings"))OpenSettings();
+                if(Button(x,y+409,320,"Quit"))QuitGame();
                 GUI.Label(new Rect(x,h-50,400,24),"FACILITY  /  "+Application.version,small);
                 return;
             }
             float left=w/2-300,top=h/2-235;
             Panel(new Rect(left-28,top-26,656,526),new Color(.04f,.065f,.079f,.98f));
             Panel(new Rect(left-28,top-26,4,526),Accent);
-            if(Screen==ScreenState.Sharing)
+            if (Screen == ScreenState.StudySetup)
+            {
+                GUI.Label(new Rect(left,top,600,48),"Listening study",title);
+                GUI.Label(new Rect(left,top+66,600,144),
+                    "Wear stereo headphones. Move with WASD, look with the mouse and press E at the panel you choose. Find the sound source in one practice round followed by eight searches. You can stop at any time.",body);
+                GUI.Label(new Rect(left,top+181,600,68),
+                    "The study saves your movements, choices, and answers. Sharing sends these records without your name, microphone audio, or video.",muted);
+                GUI.Label(new Rect(left,top+256,440,40),"Order number from the organiser (1–8)",body);
+                studyOrder = GUI.TextField(new Rect(left+452,top+255,75,30),studyOrder,1);
+                var enabled = GUI.enabled;
+                bool orderValid = int.TryParse(studyOrder,out int order) && order >= 1 && order <= PumpSchedule.OrderCount;
+                GUI.enabled = enabled && orderValid && studyUploadAvailable;
+                if(Button(left,top+300,600,"Share and start practice",true)) PumpStudy.Begin(this, order-1, true);
+                GUI.enabled = enabled && orderValid;
+                if(Button(left,top+362,600,"Start practice and save locally")) PumpStudy.Begin(this, order-1, false);
+                GUI.enabled = enabled;
+                GUI.Label(new Rect(left,top+415,448,65),studyUploadStatus,muted);
+                if(Button(left+455,top+424,145,"Back"))SetScreen(ScreenState.Menu);
+            }
+            else if (Screen == ScreenState.StudyDone)
+            {
+                GUI.Label(new Rect(left,top,600,48),"Study completed",title);
+                GUI.Label(new Rect(left,top+74,600,170),study.CompletionMessage,body);
+                GUI.Label(new Rect(left,top+248,600,58),"Session code: "+study.CompletionCode+"\nGive this code to the organiser.",muted);
+                if(Button(left,top+424,600,"Main menu",true))ReturnToMenu();
+            }
+            else if(Screen==ScreenState.Sharing)
             {
                 GUI.Label(new Rect(left,top,600,48),"Before you play",title);
                 GUI.Label(new Rect(left,top+70,590,125),"You can share your route, where you look, audio levels, and in-game interactions for the study. If you opt in, the game sends this data automatically without your name, microphone recordings, or video.",body);

@@ -22,7 +22,7 @@ namespace HorrorAudio
         static int sharing;
         static bool continueGame, retryExit;
         internal bool TestMode;
-        internal enum ScreenState { Menu, Sharing, Controls, Playing, Paused, Settings, Complete, Failed }
+        internal enum ScreenState { Menu, Sharing, Controls, Playing, Paused, Settings, Complete, Failed, StudySetup, StudyDone }
         internal ScreenState Screen { get; private set; } = ScreenState.Menu;
         ScreenState settingsReturn;
         bool started;
@@ -32,6 +32,7 @@ namespace HorrorAudio
         void Awake() { player.menuManaged=true; }
         void Start()
         {
+            GameplayRecorder.ResumePending();
             study = new PumpStudy(this);
             if (PumpStudy.Active && pumpControls) pumpControls.SetActive(false);
             study.PrepareRoom();
@@ -66,8 +67,9 @@ namespace HorrorAudio
             if (state != ScreenState.Playing) ResetVentilation();
             bool playing=state==ScreenState.Playing;
             Time.timeScale=playing?1:0;
-            player.frozen=!playing;
-            player.Capture(playing);
+            bool canMove = playing && !(PumpStudy.Active && study != null && study.Finished);
+            player.frozen=!canMove;
+            player.Capture(canMove);
             SetAudioPaused(!playing);
         }
         static void SetAudioPaused(bool paused)
@@ -188,7 +190,7 @@ namespace HorrorAudio
                 if(Screen==ScreenState.Playing)Pause();
                 else if(Screen==ScreenState.Paused)Resume();
                 else if(Screen==ScreenState.Settings)CloseSettings();
-                else if(Screen==ScreenState.Sharing)SetScreen(ScreenState.Menu);
+                else if(Screen==ScreenState.Sharing || Screen==ScreenState.StudySetup || Screen==ScreenState.StudyDone)SetScreen(ScreenState.Menu);
                 else if(Screen==ScreenState.Controls)SetScreen(ScreenState.Sharing);
                 return;
             }
