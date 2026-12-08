@@ -21,6 +21,7 @@ namespace HorrorAudio.Editor
             if (!game) throw new InvalidOperationException("Facility non aperta.");
             var old = GameObject.Find("Allestimento reparti");
             if (old) Object.DestroyImmediate(old);
+            game.exitGuideLights = Array.Empty<GameObject>();
             var layout = new GameObject("Allestimento reparti").transform;
             Undo.RegisterCreatedObjectUndo(layout.gameObject, "Configura reparti");
             var steel = Load("Acciaio brunito");
@@ -97,12 +98,113 @@ namespace HorrorAudio.Editor
             fitted.gameObject.SetActive(false);
             game.installedFuse = fitted.gameObject;
 
+            BuildRepairs(game, layout, pumps);
             FitExistingSigns(game, layout, steel);
             FitWorkshop(layout, steel);
 
             EditorUtility.SetDirty(game);
             EditorSceneManager.MarkSceneDirty(game.gameObject.scene);
             if (!EditorSceneManager.SaveScene(game.gameObject.scene)) throw new InvalidOperationException("Salvataggio scena fallito.");
+        }
+
+        public static void InstallRepairs()
+        {
+            FacilityBuilder.Open();
+            var game = Object.FindAnyObjectByType<FacilityGame>();
+            if (!game) throw new InvalidOperationException("Facility non aperta.");
+            if (game.pumpControls && game.exitGuideLights.Length > 0) return;
+            var layout = GameObject.Find("Allestimento reparti").transform;
+            BuildRepairs(game, layout, layout.Find("Pompe — collettore e valvole"));
+            EditorUtility.SetDirty(game);
+            EditorSceneManager.MarkSceneDirty(game.gameObject.scene);
+            if (!EditorSceneManager.SaveScene(game.gameObject.scene))
+                throw new InvalidOperationException("Salvataggio scena fallito.");
+        }
+
+        static void BuildRepairs(FacilityGame game, Transform layout, Transform pumps)
+        {
+            var green = FirstRoomBuilder.Mat("Verde esodo",new Color(.14f,.62f,.34f),.10f,new Color(.12f,1.30f,.50f));
+            var steel = Load("Acciaio brunito");
+            if (!game.pumpControls)
+                BuildPumpControls(game,pumps,steel,Load("Ocra di sicurezza"),Load("Pale"),green,Load("Signal"));
+            if (game.exitGuideLights == null || game.exitGuideLights.Length == 0)
+                BuildExitGuides(game,layout,steel,green);
+        }
+
+        static void BuildPumpControls(FacilityGame game, Transform pumps, Material steel, Material amber,
+            Material pale, Material low, Material high)
+        {
+            var controls = Group(pumps,"Scarico pressione");
+            game.pumpControls = controls.gameObject;
+            game.pumpValveWheels = new Transform[2];
+            game.pumpGaugeNeedles = new Transform[2];
+            var faceRotation = new Vector3(90,0,0);
+
+            for (int i = 0; i < 2; i++)
+            {
+                int side = i == 0 ? -1 : 1;
+                string branch = i == 0 ? "S" : "D";
+                var panel = Group(controls,"Scarico " + branch);
+                panel.SetPositionAndRotation(new Vector3(side*3.85f,1.43f,10.55f),Quaternion.Euler(0,side*90,0));
+                PanelPart(panel,"Supporto a parete",PrimitiveType.Cube,new Vector3(0,.27f,-.025f),new Vector3(.66f,.96f,.09f),steel);
+                PanelPart(panel,"Corpo valvola",PrimitiveType.Cylinder,new Vector3(0,0,-.09f),new Vector3(.32f,.048f,.32f),steel,faceRotation);
+                var wheel = Group(panel,"Volantino " + branch);
+                wheel.localPosition = new Vector3(0,0,-.17f);
+                var hit = wheel.gameObject.AddComponent<BoxCollider>();
+                hit.size = new Vector3(.38f,.38f,.07f);
+                hit.isTrigger = true; // Interaction only. It does not obstruct the passage or sound.
+                PanelPart(wheel,"Mozzo",PrimitiveType.Cylinder,Vector3.zero,new Vector3(.15f,.045f,.15f),steel,faceRotation);
+                for (int spoke = 0; spoke < 6; spoke++)
+                {
+                    float angle = spoke * 60f;
+                    var turn = Quaternion.Euler(0,0,angle);
+                    PanelPart(wheel,"Razza",PrimitiveType.Cube,turn*new Vector3(0,.13f,0),new Vector3(.05f,.15f,.045f),amber,new Vector3(0,0,angle));
+                }
+                game.pumpValveWheels[i] = wheel;
+
+                var gauge = Group(panel,"Manometro");
+                gauge.localPosition = new Vector3(0,.48f,-.067f);
+                PanelPart(gauge,"Ghiera",PrimitiveType.Cylinder,new Vector3(0,0,-.025f),new Vector3(.46f,.036f,.46f),steel,faceRotation);
+                PanelPart(gauge,"Quadrante",PrimitiveType.Cylinder,new Vector3(0,0,-.053f),new Vector3(.40f,.016f,.40f),pale,faceRotation);
+                for (int mark = 0; mark < 5; mark++)
+                {
+                    float angle = Mathf.Lerp(65,-53,mark*.25f);
+                    var tick = Quaternion.Euler(0,0,angle)*new Vector3(0,.165f,-.071f);
+                    PanelPart(gauge,"Tacca",PrimitiveType.Cube,tick,new Vector3(.023f,.047f,.012f),
+                        mark == 0 ? low : mark == 4 ? high : steel,new Vector3(0,0,angle));
+                }
+                var needle = Group(gauge,"Lancetta");
+                needle.localPosition = new Vector3(0,0,-.083f);
+                needle.localRotation = Quaternion.Euler(0,0,-53);
+                PanelPart(needle,"Indice",PrimitiveType.Cube,new Vector3(0,.067f,0),new Vector3(.023f,.17f,.015f),steel);
+                game.pumpGaugeNeedles[i] = needle;
+                MountSign(panel,"SCARICO " + branch,panel.TransformPoint(new Vector3(0,-.34f,0)),panel.eulerAngles.y,.66f,.20f,steel);
+            }
+        }
+
+        static void PanelPart(Transform parent,string name,PrimitiveType type,Vector3 position,Vector3 size,
+            Material material,Vector3 rotation=default)
+        {
+            Shape(parent,name,type,parent.TransformPoint(position),size,material,
+                (parent.rotation*Quaternion.Euler(rotation)).eulerAngles);
+        }
+
+        static void BuildExitGuides(FacilityGame game, Transform layout, Material steel, Material green)
+        {
+            var guides = Group(layout,"Luci di esodo");
+            float[] positions = {-4.85f,-6.25f,-7.65f};
+            game.exitGuideLights = new GameObject[positions.Length];
+            for (int i = 0; i < positions.Length; i++)
+            {
+                var at = new Vector3(0,3.50f,positions[i]);
+                Shape(guides,"Custodia plafoniera",PrimitiveType.Cube,at,new Vector3(1.05f,.13f,.24f),steel);
+                var powered = Group(guides,"Plafoniera verde");
+                Shape(powered,"Diffusore",PrimitiveType.Cube,at+Vector3.down*.068f,new Vector3(.88f,.045f,.16f),green);
+                var light = FirstRoomBuilder.Lamp("Luce di esodo",at+Vector3.down*.46f,new Color(.20f,.9f,.55f),2.2f,3.7f,powered);
+                light.shadows = LightShadows.None;
+                powered.gameObject.SetActive(false);
+                game.exitGuideLights[i] = powered.gameObject;
+            }
         }
 
         public static void InstallFuseCabinet()

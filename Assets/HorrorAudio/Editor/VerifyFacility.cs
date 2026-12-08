@@ -21,6 +21,12 @@ namespace HorrorAudio.Editor
             limit = EditorApplication.timeSinceStartup + 240;
         }
 
+        public static void VerifyExhibition()
+        {
+            DepartmentLayout.InstallRepairs();
+            Run();
+        }
+
         public static void VerifyDepartments()
         {
             DepartmentLayout.Apply();

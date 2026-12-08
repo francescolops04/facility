@@ -22,7 +22,8 @@ namespace HorrorAudio
         FMOD.Channel pipeVoice;
         float nextPipeHit = -1;
         internal static Vector3 PipePosition(int section) => new Vector3(3.65f, 2.9f, 6 + section * 1.5f);
-        internal bool PlayPipe(int section)
+        internal bool PlayPipe(int section) => PlayPipe(PipePosition(section));
+        internal bool PlayPipe(Vector3 origin)
         {
             try
             {
@@ -33,7 +34,7 @@ namespace HorrorAudio
                     Check(pipeSample.set3DMinMaxDistance(1, 16));
                 }
                 Check(FMODUnity.RuntimeManager.CoreSystem.playSound(pipeSample, default, true, out pipeVoice));
-                var position = FMODUnity.RuntimeUtils.ToFMODVector(PipePosition(section));
+                var position = FMODUnity.RuntimeUtils.ToFMODVector(origin);
                 var velocity = new FMOD.VECTOR();
                 Check(pipeVoice.set3DAttributes(ref position, ref velocity));
                 Check(pipeVoice.setVolume(.18f));

@@ -110,9 +110,9 @@ namespace HorrorAudio
             }
             else if(Screen==ScreenState.Complete)
             {
-                GUI.Label(new Rect(left,top,600,90),"L’impianto è di nuovo attivo",title);
+                GUI.Label(new Rect(left,top,600,90),"Impianto ripristinato",title);
                 GUI.Label(new Rect(left,top+115,600,100),"Hai ripristinato tutti e tre i sistemi.\nTempo di gioco: "+elapsed.ToString("F1")+" s",body);
-                if(Button(left,top+280,600,"Gioca ancora",true))Restart();
+                if(Button(left,top+280,600,"Ricomincia",true))Restart();
                 if(Button(left,top+342,600,"Menu principale"))ReturnToMenu();
                 if(Button(left,top+404,600,"Esci dal gioco"))QuitGame();
             }

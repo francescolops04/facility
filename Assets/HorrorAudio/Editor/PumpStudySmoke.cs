@@ -73,6 +73,8 @@ namespace HorrorAudio.Editor
                     return;
                 }
                 if (!PumpStudy.Active) throw new Exception("Sessione persa: ricompilazione durante il collaudo. Ripetere dopo importazione completa.");
+                if (game.pumpControls && game.pumpControls.activeInHierarchy)
+                    throw new Exception("Le valvole della partita non devono comparire nelle prove di ascolto.");
                 if (EditorApplication.timeSinceStartup > deadline) throw new TimeoutException();
                 if (game != lastGame)
                 {

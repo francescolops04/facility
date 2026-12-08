@@ -139,7 +139,31 @@ namespace HorrorAudio.Editor
                         Check(turbine.ReadLoop(out var fullVolume,out var fullPitch) && fullVolume > highVolume && fullPitch >= .99f,
                             "Turbina a regime: loop stabile");
                     }
-                    else Check(game.TryActivate(), "Attivazione sistema " + (index+1));
+                    else
+                    {
+                        Check(game.pumpControls && game.pumpValveWheels.Length == 2, "Due valvole nel reparto pompe");
+                        Check(!game.TryActivate(), "Pressione alta: quadro pompe bloccato");
+                        int correct = d.transform.position.x < 0 ? 0 : 1;
+                        UseValve(game,1-correct);
+                        Check(!game.PumpPressureReleased && game.DisplayedPumpPressure >= .99f,
+                            "Valvola errata: pressione alta e riparazione incompleta");
+                        Place(game,Approach(d),d.transform.position+Vector3.up*1.1f);
+                        Check(!game.TryActivate(), "Valvola errata: quadro ancora bloccato");
+                        UseValve(game,correct);
+                        Check(game.PumpPressureReleased,"Valvola corretta: scarico avviato");
+                        next = EditorApplication.timeSinceStartup + .7f;
+                        SessionState.SetInt(Key,8);
+                        return;
+                    }
+                    CheckActivation(game);
+                    return;
+                }
+                if (stage == 8)
+                {
+                    Check(game.DisplayedPumpPressure < .05f,"Manometri: lancette scese dopo lo scarico");
+                    var pump = game.devices[1];
+                    Place(game,Approach(pump),pump.transform.position+Vector3.up*1.1f);
+                    Check(game.TryActivate(),"Quadro pompe utilizzabile dopo lo scarico");
                     CheckActivation(game);
                     return;
                 }
@@ -164,6 +188,9 @@ namespace HorrorAudio.Editor
                     Place(game,Approach(d),d.transform.position+Vector3.up*1.1f);
                     Check(game.TryActivate(), "Attivazione generatore");
                     Check(game.installedFuse.activeInHierarchy, "Fusibile visibile nel quadro");
+                    Check(game.exitGuideLights.Length == 3 && game.exitGuideLights[0].activeSelf &&
+                        !game.exitGuideLights[1].activeSelf && !game.exitGuideLights[2].activeSelf,
+                        "Il generatore accende la prima luce di esodo e avvia la sequenza");
                     CheckActivation(game);
                     return;
                 }
@@ -180,17 +207,22 @@ namespace HorrorAudio.Editor
                         index++;Listen(game);SessionState.SetInt(Key,3);return;
                     }
                     Check(game.exitGate.FullyOpen && RouteExists(game,new Vector3(0,.05f,-7)),"Uscita aperta e raggiungibile dopo tre attivazioni");
+                    Check(Array.TrueForAll(game.exitGuideLights,light => light.activeSelf),"Tutte le luci di esodo si accendono");
                     Check(!game.Completed,"Tre attivazioni da sole non completano la partita");
                     Place(game,new Vector3(0,.05f,-7),new Vector3(0,1.6f,-9));next=EditorApplication.timeSinceStartup+.5;SessionState.SetInt(Key,5);return;
                 }
                 if(stage==5)
                 {
-                    Check(game.Completed,"Attraversamento uscita completa la partita");
+                    Check(game.Completed && game.Screen == FacilityGame.ScreenState.Complete,
+                        "Attraversamento uscita apre la schermata finale");
                     game.Restart();next=EditorApplication.timeSinceStartup+2;SessionState.SetInt(Key,6);return;
                 }
                 if(stage==6)
                 {
                     Check(game.ActivatedCount==0 && !game.Completed && !game.HasFuse && !game.FuseCabinetOpen && game.spareFuse.gameObject.activeInHierarchy && !game.installedFuse.activeInHierarchy,"Riavvio azzera progressione, fusibile e finale");
+                    Check(!game.PumpPressureReleased && game.DisplayedPumpPressure >= .99f &&
+                        Array.TrueForAll(game.exitGuideLights,light => !light.activeSelf),
+                        "Riavvio ripristina pressione e spegne le luci di esodo");
                     if(FacilitySoundscape.Current!=null)
                     {
                         Check(FacilitySoundscape.Current.Ready && string.IsNullOrEmpty(FacilitySoundscape.Current.Issue),"Paesaggio sonoro riparte dopo il riavvio");
@@ -209,6 +241,15 @@ namespace HorrorAudio.Editor
                 SessionState.SetString(Key+"Report",SessionState.GetString(Key+"Report","")+"FAIL "+e+"\n");Finish(false);Debug.LogException(e);
             }
         }
+        static void UseValve(FacilityGame game,int index)
+        {
+            var wheel = game.pumpValveWheels[index];
+            var position = new Vector3(index == 0 ? -2.35f : 2.35f,.05f,wheel.position.z);
+            Check(RouteExists(game,position),"Valvola raggiungibile nel ramo " + index);
+            Place(game,position,wheel.position);
+            Check(game.TryTurnPumpValve(),"Interazione con la valvola del ramo " + index);
+        }
+
         static void CheckActivation(FacilityGame game)
         {
             Check(game.ActivatedCount==index+1,"Progressione aggiornata");

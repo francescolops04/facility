@@ -78,7 +78,11 @@ namespace HorrorAudio
             switch (ActivatedCount)
             {
                 case 0: return "Ventilazione · Tieni premuto E sul quadro per avviare la turbina.";
-                case 1: return "Pompe · Al bivio segui il segnale e trova il quadro attivo.";
+                case 1:
+                    if (!pumpControls) return "Pompe · Al bivio segui il segnale e trova il quadro attivo.";
+                    if (WrongValveFeedback) return "La pressione non scende. Ascolta e prova l’altro ramo.";
+                    return PumpPressureReleased ? "Pompe · Pressione scaricata. Riattiva il quadro del ramo."
+                        : "Pompe · Segui il segnale e apri la valvola sul ramo in pressione.";
                 case 2: return HasFuse ? "Generatore · Porta il fusibile al generatore e inseriscilo con E."
                     : FuseCabinetOpen || !fuseCabinetDoor ? "Generatore · Recupera il fusibile nel deposito ricambi."
                     : "Generatore · Segui il segnale ovattato nel deposito ricambi.";
@@ -88,6 +92,7 @@ namespace HorrorAudio
 
         string DevicePrompt(DeviceBeacon aimed)
         {
+            if (AimedPumpValve() >= 0) return PumpPressureReleased ? "PRESSIONE SCARICATA" : "[ E ]  GIRA LA VALVOLA";
             if (AimingAtFuseCabinet()) return "[ E ]  APRI L’ARMADIETTO";
             if (AimingAtFuse()) return "[ E ]  PRENDI IL FUSIBILE";
             if (!aimed) return null;
@@ -97,7 +102,7 @@ namespace HorrorAudio
             if (ActivatedCount == 0) return "[ TIENI E ]  AVVIA LA TURBINA";
             if (ActivatedCount == 2 && spareFuse)
                 return HasFuse ? "[ E ]  INSERISCI IL FUSIBILE" : "MANCA IL FUSIBILE · CERCA NEL DEPOSITO";
-            return "[ E ]  RIATTIVA LE POMPE";
+            return pumpControls && !PumpPressureReleased ? "SCARICA LA PRESSIONE ALLA VALVOLA" : "[ E ]  RIATTIVA LE POMPE";
         }
     }
 }
