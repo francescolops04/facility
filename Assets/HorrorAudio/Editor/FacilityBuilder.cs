@@ -98,8 +98,6 @@ namespace HorrorAudio.Editor
             var root=new GameObject(name).transform;
             Box("Pavimento",center+new Vector3(0,-.15f,0),new Vector3(width,.3f,depth),floor,root);
             Box("Soffitto",center+new Vector3(0,3.65f,0),new Vector3(width,.2f,depth),wall,root);
-            for(float z=-depth/2+1;z<depth/2;z+=1.7f)
-                Box("Giunto",center+new Vector3(0,.007f,z),new Vector3(width-.1f,.012f,.022f),wall,root);
             var lamp=Lamp("Luce reparto",center+new Vector3(0,2.9f,0),color,2.7f,10,root);lamp.shadows=LightShadows.None;
             Box("Plafoniera",center+new Vector3(0,3.5f,0),new Vector3(1.5f,.06f,.16f),amber,root);
             return root;

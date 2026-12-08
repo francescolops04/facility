@@ -53,7 +53,7 @@ namespace HorrorAudio.Editor
         {
             if(EditorApplication.isPlaying)throw new InvalidOperationException("Fermare Play prima dell’ispezione statica");
             activeRooms = GameObject.Find(FacilityLabyrinthLayout.RootName)
-                ? Rooms.Append(FacilityLabyrinthLayout.InspectionRoom).ToArray() : Rooms;
+                ? Rooms.Concat(FacilityLabyrinthLayout.AddedRooms).ToArray() : Rooms;
             Directory.CreateDirectory(Folder);Physics.SyncTransforms();var result=new Audit();
             foreach(var gate in Gates())
             {
@@ -88,7 +88,8 @@ namespace HorrorAudio.Editor
                     }
                 }
             }
-            for(float x=activeRooms.Min(room=>room.xMin)+.125f;x<13;x+=.25f)for(float z=-11.875f;z<13;z+=.25f)Flat(result,new Vector2(x,z));
+            for(float x=activeRooms.Min(room=>room.xMin)+.125f;x<activeRooms.Max(room=>room.xMax);x+=.25f)
+            for(float z=activeRooms.Min(room=>room.yMin)+.125f;z<13;z+=.25f)Flat(result,new Vector2(x,z));
             var roof=GameObject.Find("Copertura");var entrance=GameObject.Find("Architrave ingresso");
             if(roof && entrance)
             {

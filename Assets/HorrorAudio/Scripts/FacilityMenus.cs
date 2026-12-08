@@ -4,7 +4,8 @@ namespace HorrorAudio
 {
     public sealed partial class FacilityGame
     {
-        GUIStyle headline, title, body, muted, small, button, primary, centered, toggle;
+        GUIStyle headline, title, body, muted, small, button, primary, toggle;
+        GUIStyle hudObjective, hudHint, hudObjectiveShadow, hudHintShadow;
         Texture2D buttonIdle, buttonHover, buttonAccent;
         static readonly Color Accent=new Color(.46f,.82f,.78f);
         static Texture2D Fill(Color color)
@@ -19,8 +20,14 @@ namespace HorrorAudio
             body=new GUIStyle(GUI.skin.label){fontSize=19,wordWrap=true};
             muted=new GUIStyle(body);muted.normal.textColor=new Color(.67f,.75f,.77f);
             small=new GUIStyle(muted){fontSize=13};
+            hudObjective=new GUIStyle(GUI.skin.label){fontSize=16,alignment=TextAnchor.MiddleLeft};
+            hudObjective.normal.textColor=new Color(.91f,.93f,.93f);
+            hudHint=new GUIStyle(hudObjective){fontSize=17,alignment=TextAnchor.MiddleCenter};
+            hudHint.normal.textColor=Color.white;
+            hudObjectiveShadow=new GUIStyle(hudObjective);
+            hudHintShadow=new GUIStyle(hudHint);
+            hudObjectiveShadow.normal.textColor=hudHintShadow.normal.textColor=new Color(0,0,0,.88f);
             toggle=new GUIStyle(GUI.skin.toggle){fontSize=19};toggle.normal.textColor=Color.white;toggle.onNormal.textColor=Color.white;
-            centered=new GUIStyle(body){alignment=TextAnchor.MiddleCenter};
             buttonIdle=Fill(new Color(.12f,.18f,.20f));buttonHover=Fill(new Color(.20f,.31f,.33f));buttonAccent=Fill(Accent);
             button=new GUIStyle(GUI.skin.button){fontSize=20,alignment=TextAnchor.MiddleLeft,padding=new RectOffset(20,20,8,8),border=new RectOffset()};
             button.normal.background=buttonIdle;button.normal.textColor=Color.white;
@@ -53,12 +60,12 @@ namespace HorrorAudio
             if(Screen==ScreenState.Menu)
             {
                 float x=Mathf.Max(70,w*.11f), y=h/2-215;
-                GUI.color=Accent;GUI.Label(new Rect(x,y,560,28),"IMPIANTO INDUSTRIALE",small);GUI.color=Color.white;
+                GUI.color=Accent;GUI.Label(new Rect(x,y,560,28),"INDUSTRIAL FACILITY",small);GUI.color=Color.white;
                 GUI.Label(new Rect(x-4,y+30,650,90),"FACILITY",headline);
-                GUI.Label(new Rect(x,y+128,560,65),"Segui i segnali.\nRipristina l’impianto.",muted);
-                if(Button(x,y+223,320,"Gioca",true))OpenPlay();
-                if(Button(x,y+285,320,"Impostazioni"))OpenSettings();
-                if(Button(x,y+347,320,"Esci"))QuitGame();
+                GUI.Label(new Rect(x,y+128,560,65),"Follow the signals.\nGet the facility back online.",muted);
+                if(Button(x,y+223,320,"Play",true))OpenPlay();
+                if(Button(x,y+285,320,"Settings"))OpenSettings();
+                if(Button(x,y+347,320,"Quit"))QuitGame();
                 GUI.Label(new Rect(x,h-50,400,24),"FACILITY  /  "+Application.version,small);
                 return;
             }
@@ -67,75 +74,89 @@ namespace HorrorAudio
             Panel(new Rect(left-28,top-26,4,526),Accent);
             if(Screen==ScreenState.Sharing)
             {
-                GUI.Label(new Rect(left,top,600,48),"Prima di giocare",title);
-                GUI.Label(new Rect(left,top+70,590,125),"Puoi condividere percorso, direzione della visuale, livelli audio e interazioni della partita per lo studio. L’invio è automatico, senza nome, microfono o video.",body);
-                GUI.Label(new Rect(left,top+208,590,55),"La scelta è facoltativa e non cambia il gioco.",muted);
-                if(Button(left,top+300,600,"Partecipa e gioca",true))Choose(true);
-                if(Button(left,top+362,600,"Gioca senza condividere"))Choose(false);
-                if(Button(left,top+424,600,"Indietro"))SetScreen(ScreenState.Menu);
+                GUI.Label(new Rect(left,top,600,48),"Before you play",title);
+                GUI.Label(new Rect(left,top+70,590,125),"You can share your route, where you look, audio levels, and in-game interactions for the study. If you opt in, the game sends this data automatically without your name, microphone recordings, or video.",body);
+                GUI.Label(new Rect(left,top+208,590,55),"Sharing is optional and has no effect on gameplay.",muted);
+                if(Button(left,top+300,600,"Share and play",true))Choose(true);
+                if(Button(left,top+362,600,"Play without sharing"))Choose(false);
+                if(Button(left,top+424,600,"Back"))SetScreen(ScreenState.Menu);
             }
             else if(Screen==ScreenState.Controls)
             {
-                GUI.Label(new Rect(left,top,600,48),"Comandi",title);
-                string[] keys={"WASD / Frecce","Mouse","E","Spazio / Shift","Esc"};
-                string[] actions={"Muoviti","Guarda intorno","Interagisci","Corsa sì/no / corsa tenendo premuto","Pausa e impostazioni"};
+                GUI.Label(new Rect(left,top,600,48),"Controls",title);
+                string[] keys={"WASD / Arrow keys","Mouse","E","Space / Shift","Ctrl (hold)","Esc"};
+                string[] actions={"Move","Look around","Interact","Toggle run / hold to run",
+                    "Crouch to move quietly","Pause and settings"};
                 for(int i=0;i<keys.Length;i++)
                 {
-                    float row=top+75+i*47;
+                    float row=top+66+i*45;
                     GUI.color=Accent;GUI.Label(new Rect(left,row,180,38),keys[i],body);GUI.color=Color.white;
                     GUI.Label(new Rect(left+195,row,405,45),actions[i],body);
                 }
-                if(Button(left,top+362,600,"Entra nell’impianto",true))DismissControls();
-                if(Button(left,top+424,600,"Indietro"))SetScreen(ScreenState.Sharing);
+                GUI.Label(new Rect(left,top+320,600,36),"Follow the sound. The reticle lights up when you can interact.",muted);
+                if(Button(left,top+362,600,"Enter the facility",true))DismissControls();
+                if(Button(left,top+424,600,"Back"))SetScreen(ScreenState.Sharing);
             }
             else if(Screen==ScreenState.Paused)
             {
-                GUI.Label(new Rect(left,top,600,48),"In pausa",title);
-                GUI.Label(new Rect(left,top+65,600,50),"Prenditi il tempo che serve.",muted);
-                if(Button(left,top+170,600,"Riprendi",true))Resume();
-                if(Button(left,top+232,600,"Impostazioni"))OpenSettings();
-                if(Button(left,top+294,600,"Menu principale"))ReturnToMenu();
-                if(Button(left,top+356,600,"Esci dal gioco"))QuitGame();
+                GUI.Label(new Rect(left,top,600,48),"Paused",title);
+                GUI.Label(new Rect(left,top+65,600,50),"Take your time.",muted);
+                if(Button(left,top+170,600,"Resume",true))Resume();
+                if(Button(left,top+232,600,"Settings"))OpenSettings();
+                if(Button(left,top+294,600,"Main menu"))ReturnToMenu();
+                if(Button(left,top+356,600,"Quit game"))QuitGame();
             }
             else if(Screen==ScreenState.Settings)
             {
-                GUI.Label(new Rect(left,top,600,48),"Impostazioni",title);
-                GUI.Label(new Rect(left,top+82,600,36),"Sensibilità del mouse",body);
+                GUI.Label(new Rect(left,top,600,48),"Settings",title);
+                GUI.Label(new Rect(left,top+82,600,36),"Mouse sensitivity",body);
                 float sensitivity=GUI.HorizontalSlider(new Rect(left,top+137,600,26),player.sensitivity,.035f,.22f);
-                bool bob=GUI.Toggle(new Rect(left,top+203,600,38),player.ViewBob,"  Oscillazione della visuale",toggle);
-                bool full=GUI.Toggle(new Rect(left,top+270,600,38),UnityEngine.Screen.fullScreen,"  Schermo intero",toggle);
+                bool bob=GUI.Toggle(new Rect(left,top+203,600,38),player.ViewBob,"  Head bob",toggle);
+                bool full=GUI.Toggle(new Rect(left,top+270,600,38),UnityEngine.Screen.fullScreen,"  Fullscreen",toggle);
                 if(sensitivity!=player.sensitivity || bob!=player.ViewBob)player.SetPreferences(sensitivity,bob);
                 if(full!=UnityEngine.Screen.fullScreen){UnityEngine.Screen.fullScreen=full;PlayerPrefs.SetInt("FacilityFullscreen",full?1:0);}
-                if(Button(left,top+424,600,"Indietro",true))CloseSettings();
+                if(Button(left,top+424,600,"Back",true))CloseSettings();
+            }
+            else if (Screen == ScreenState.Failed)
+            {
+                GUI.Label(new Rect(left,top,600,90),"You lost",title);
+                GUI.Label(new Rect(left,top+115,600,112),
+                    "Hold Ctrl to crouch and quiet your footsteps. If you hear it nearby, stop moving and wait for it to pass.",body);
+                if (Button(left,top+280,600,"Retry from the generator",true)) RetryExit();
+                if (Button(left,top+342,600,"Main menu")) ReturnToMenu();
             }
             else if(Screen==ScreenState.Complete)
             {
-                GUI.Label(new Rect(left,top,600,90),"Impianto ripristinato",title);
-                GUI.Label(new Rect(left,top+115,600,100),"Hai ripristinato tutti e tre i sistemi.\nTempo di gioco: "+elapsed.ToString("F1")+" s",body);
-                if(Button(left,top+280,600,"Ricomincia",true))Restart();
-                if(Button(left,top+342,600,"Menu principale"))ReturnToMenu();
-                if(Button(left,top+404,600,"Esci dal gioco"))QuitGame();
+                GUI.Label(new Rect(left,top,600,90),"Facility restored",title);
+                GUI.Label(new Rect(left,top+115,600,100),"All three systems are back online.\nTime played: "+elapsed.ToString("F1")+" s",body);
+                if(Button(left,top+280,600,"Play again",true))Restart();
+                if(Button(left,top+342,600,"Main menu"))ReturnToMenu();
+                if(Button(left,top+404,600,"Quit game"))QuitGame();
             }
         }
         void DrawHud(float w,float h)
         {
-            Panel(new Rect(22,22,430,117),new Color(.025f,.04f,.045f,.88f));
-            GUI.Label(new Rect(40,33,400,36),"RIPRISTINA L’IMPIANTO",new GUIStyle(body){fontStyle=FontStyle.Bold});
-            string instruction=Objective();
-            GUI.Label(new Rect(40,72,392,58),instruction,muted);
-            GUI.Label(new Rect(w/2-12,h/2-18,24,36),"+",centered);
-            var aimed=AimedDevice();
-            string prompt=null;
-            if(AtPumpDoor())prompt=entryGates[1].Ajar?"[ E ]  APRI IL PASSAGGIO":"[ E ]  SOCCHIUDI PER ASCOLTARE";
-            else prompt=DevicePrompt(aimed);
-            if(prompt!=null)GUI.Label(new Rect(w/2-330,h/2+40,660,48),prompt,centered);
+            string objective = CurrentObjective();
+            GUI.Label(new Rect(27,22,510,28),objective,hudObjectiveShadow);
+            GUI.Label(new Rect(26,21,510,28),objective,hudObjective);
+
+            string hint = InteractionHint();
+            float size = hint!=null ? 8f : 4f;
+            Panel(new Rect((w-size)*.5f,(h-size)*.5f,size,size),
+                hint!=null ? Accent : new Color(.76f,.80f,.80f,.73f));
+            if (hint!=null)
+            {
+                GUI.Label(new Rect(w/2-249,h/2+34,500,29),hint,hudHintShadow);
+                GUI.Label(new Rect(w/2-250,h/2+33,500,29),hint,hudHint);
+            }
             if (atVentControl && ActivatedCount == 0 && primeTime > 0)
             {
-                Panel(new Rect(w/2-110,h/2+88,220,5),new Color(.12f,.18f,.20f));
-                Panel(new Rect(w/2-110,h/2+88,220*primeTime/PrimeDuration,5),Accent);
+                Panel(new Rect(w/2-110,h/2+66,220,5),new Color(.12f,.18f,.20f));
+                Panel(new Rect(w/2-110,h/2+66,220*primeTime/PrimeDuration,5),Accent);
             }
-            if((CurrentDevice && !string.IsNullOrEmpty(CurrentDevice.AudioIssue)) || (FacilitySoundscape.Current && !string.IsNullOrEmpty(FacilitySoundscape.Current.Issue)))
-                GUI.Label(new Rect(30,160,w-60,60),"Segnale audio non disponibile. Torna al menu e riavvia la partita.",body);
+            if ((CurrentDevice && !string.IsNullOrEmpty(CurrentDevice.AudioIssue)) ||
+                (FacilitySoundscape.Current && !string.IsNullOrEmpty(FacilitySoundscape.Current.Issue)))
+                Panel(new Rect(w/2-3,h/2+14,6,6),new Color(.90f,.27f,.15f));
         }
     }
 }

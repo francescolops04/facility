@@ -55,14 +55,6 @@ namespace HorrorAudio
             return true;
         }
 
-        string VentRepairPrompt()
-        {
-            var part = AimedVentPart();
-            if (!part) return null;
-            if (!TurbineStarted) return "AVVIA PRIMA LA TURBINA";
-            return part == ventHatch ? "[ E ]  APRI LO SPORTELLO" : "[ E ]  RIMUOVI IL FILTRO";
-        }
-
         void UpdateVentRepair()
         {
             if (VentHatchOpen)

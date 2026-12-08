@@ -157,12 +157,22 @@ namespace HorrorAudio.Editor
                 if(stage==2)
                 {
                     Check(game.ActivatedCount==0 && !game.Completed,"Inizio con zero sistemi attivi");
+                    Check(game.CurrentObjective()=="Find the ventilation control.","Obiettivo iniziale in inglese");
+                    Place(game,Approach(game.devices[0]),game.devices[0].transform.position+Vector3.up*1.1f);
+                    Check(game.InteractionHint()=="Hold E to start the turbine.","Comando inglese accanto al mirino");
+                    Check(GameObject.Find("Postazione radio"),"Il blocco del disimpegno è una postazione radio");
+                    var elbow = GameObject.Find("Gomito curvo");
+                    Check(elbow && elbow.GetComponent<MeshFilter>().sharedMesh.vertexCount>300 &&
+                        elbow.GetComponent<MeshRenderer>().bounds.max.z>3.85f && !GameObject.Find("Plenum del varco"),
+                        "Gomito continuo raccordato alla parete");
+
                     Check(game.entryGates[0].FullyOpen && !game.entryGates[1].IsOpen && !game.entryGates[2].IsOpen && !game.exitGate.IsOpen,"Accessi iniziali corretti");
                     Check(!RouteExists(game,Approach(game.devices[1])) && !RouteExists(game,Approach(game.devices[2])),"I reparti bloccati non sono raggiungibili");
                     Check(!RouteExists(game,new Vector3(0,.05f,-7)),"Uscita fisicamente bloccata");
                     Place(game,Approach(game.devices[1]),game.devices[1].transform.position+Vector3.up*1.1f);
                     Check(!game.TryActivate() && game.ActivatedCount==0,"Dispositivo fuori sequenza non attivabile");
                     Check(RouteExists(game,new Vector3(-6f,0,-8.5f)), "Officina raggiungibile dalla guardiola");
+                    CheckRoomFinishes(game);
                     CheckWorkshopRoutes(game);
                     if (GameObject.Find(FacilityLabyrinthLayout.RootName))
                         CheckVentilationLabyrinth(game);
@@ -228,6 +238,7 @@ namespace HorrorAudio.Editor
                         turbine.UpdateLoop(3);
                         Check(turbine.ReadLoop(out var fullVolume,out var fullPitch) && fullVolume > highVolume && fullPitch >= .99f,
                             "Turbina a regime: loop stabile");
+                        Check(!game.exitPresence || !game.exitPresence.Active,"Nessuna presenza durante la ventilazione");
                         Check(game.TurbineStarted && game.ActivatedCount == 0 && !game.entryGates[1].Ajar && !game.entryGates[1].IsOpen,
                             "Avviare la turbina non sblocca le pompe con il filtro ostruito");
                         Check(d.SourceTransform == game.ventFaultOrigin && game.ventFaultLight.activeSelf,
@@ -300,6 +311,15 @@ namespace HorrorAudio.Editor
                     Check(game.exitGuideLights.Length == 3 && game.exitGuideLights[0].activeSelf &&
                         !game.exitGuideLights[1].activeSelf && !game.exitGuideLights[2].activeSelf,
                         "Il generatore accende la prima luce di esodo e avvia la sequenza");
+                    Check(game.Blackout && game.emergencyLighting.activeSelf &&
+                        RenderSettings.ambientLight.maxColorComponent < .02f && RenderSettings.ambientIntensity < .07f &&
+                        game.emergencyLighting.GetComponent<UnityEngine.Rendering.Volume>().sharedProfile
+                            .TryGet<UnityEngine.Rendering.Universal.ColorAdjustments>(out var darkness) &&
+                        darkness.postExposure.value <= -2f &&
+                        Array.TrueForAll(game.mainsLights,light => !light.enabled) &&
+                        Array.TrueForAll(game.emergencyLighting.GetComponentsInChildren<Light>(), light => light.intensity <= .7f) &&
+                        game.exitPresence.Active,"Blackout effettivo con soli segnalatori deboli e presenza attiva");
+                    Check(game.CurrentObjective()=="Follow the emergency lights to the exit.","Obiettivo del finale nel blackout");
                     CheckActivation(game);
                     return;
                 }
@@ -319,10 +339,19 @@ namespace HorrorAudio.Editor
                             CheckGeneratorLabyrinth(game);
                         index++;ListenFromApproach(game);return;
                     }
-                    Check(game.exitGate.FullyOpen && RouteExists(game,new Vector3(0,.05f,-7)),"Uscita aperta e raggiungibile dopo tre attivazioni");
+                    Check(game.exitGate.FullyOpen && RouteExists(game,game.finalExitZone.bounds.center),
+                        "Uscita finale raggiungibile dopo tre attivazioni");
+                    CheckLoadingAlternatives(game);
                     Check(Array.TrueForAll(game.exitGuideLights,light => light.activeSelf),"Tutte le luci di esodo si accendono");
                     Check(!game.Completed,"Tre attivazioni da sole non completano la partita");
-                    Place(game,new Vector3(0,.05f,-7),new Vector3(0,1.6f,-9));next=EditorApplication.timeSinceStartup+.5;SessionState.SetInt(Key,5);return;
+                    Place(game,new Vector3(0,.05f,-7),new Vector3(0,1.6f,-9));
+                    next=EditorApplication.timeSinceStartup+.45;SessionState.SetInt(Key,15);return;
+                }
+                if (stage == 15)
+                {
+                    Check(!game.Completed,"Il vecchio corridoio non conclude il gioco prima dell’area di carico");
+                    CheckFinaleStealth(game);
+                    next=EditorApplication.timeSinceStartup+4.0;SessionState.SetInt(Key,13);return;
                 }
                 if(stage==5)
                 {
@@ -349,7 +378,31 @@ namespace HorrorAudio.Editor
                         }
                     }
                     Check(game.devices[0].SignalActive && !game.devices[1].SignalActive && !game.devices[2].SignalActive,"Riavvio ripristina solo il primo segnale");
-                    Check(game.entryGates[0].FullyOpen && !game.entryGates[1].IsOpen && !game.exitGate.IsOpen,"Riavvio ripristina accessi e uscita");Finish(true);
+                    Check(game.entryGates[0].FullyOpen && !game.entryGates[1].IsOpen && !game.exitGate.IsOpen,"Riavvio ripristina accessi e uscita");
+                    Check(!game.Blackout && !game.emergencyLighting.activeSelf && !game.exitPresence.Active &&
+                        Array.Exists(game.mainsLights,light=>light.enabled),
+                        "Ricomincia ripristina le luci principali e disattiva la presenza");
+                    Finish(true);return;
+                }
+                if (stage == 13)
+                {
+                    Check(game.Screen == FacilityGame.ScreenState.Failed && !game.Completed,
+                        "La presenza segue il rumore e fa perdere quando raggiunge il giocatore");
+                    game.RetryExit();
+                    next=EditorApplication.timeSinceStartup+1.9;SessionState.SetInt(Key,14);return;
+                }
+                if (stage == 14)
+                {
+                    Check(game.Screen == FacilityGame.ScreenState.Playing && game.Blackout && game.exitPresence.Active &&
+                        !game.exitPresence.Investigating && game.ActivatedCount == game.devices.Length &&
+                        Vector3.Distance(game.player.transform.position,Approach(game.devices[2])) < .08f &&
+                        !game.ventFilter.gameObject.activeSelf && game.installedFuse.activeSelf && !game.player.Crouching,
+                        "Riprova riparte dal generatore con riparazioni già completate e blackout attivo");
+                    var exitPoint = game.finalExitZone.bounds.center;
+                    exitPoint.y = .05f;
+                    Check(RouteExists(game,exitPoint),"Il percorso resta aperto dopo il tentativo");
+                    Place(game,exitPoint,exitPoint+Vector3.back);
+                    next=EditorApplication.timeSinceStartup+.5;SessionState.SetInt(Key,5);return;
                 }
             }
             catch(Exception e)
@@ -363,6 +416,34 @@ namespace HorrorAudio.Editor
             var at = mount.position - mount.forward*1.25f + mount.right*.15f;
             at.y = .05f;
             return at;
+        }
+
+        static void CheckFinaleStealth(FacilityGame game)
+        {
+            deadline=EditorApplication.timeSinceStartup+25;
+            var presence = game.exitPresence;
+            var agent = presence.GetComponent<UnityEngine.AI.NavMeshAgent>();
+            Check(presence.Active && agent.isOnNavMesh && agent.Warp(FacilityPresence.SpawnPoint),
+                "Presenza attivata sulla rete dell’area di carico");
+
+            var at = new Vector3(11.15f,.05f,-12.52f);
+            Place(game,at,FacilityPresence.SpawnPoint+Vector3.up*1.3f);
+            var player = game.player;
+            var controller = player.GetComponent<CharacterController>();
+            float standing = controller.height, eye = game.view.transform.localPosition.y;
+            player.SetCrouch(true);
+            player.Advance(Vector2.zero,.4f);
+            Check(player.Crouching && controller.height < standing && game.view.transform.localPosition.y < eye-.4f &&
+                !player.Running && player.FootstepVolume < .35f,"Crouch: sagoma, visuale e volume dei passi più bassi");
+            Check(FacilitySoundscape.Current.PlayFootstep() && !presence.Investigating,
+                "Un passo accovacciato nello stesso punto non attira la presenza");
+            player.SetCrouch(false);
+            Check(!player.Crouching && Mathf.Approximately(controller.height,standing),"Il rilascio rialza la sagoma in spazio libero");
+            Check(FacilityPresence.HearingDistance(false,true,true) > FacilityPresence.HearingDistance(false,true,false),
+                "La corsa sulla griglia si sente da più lontano");
+            Check(FacilitySoundscape.Current.PlayFootstep() && presence.Investigating &&
+                Vector3.Distance(presence.NoiseTarget,game.player.transform.position)<.02f,
+                "Il passo in piedi attira la presenza verso il punto del rumore");
         }
 
         static void UseValve(FacilityGame game,int index)
@@ -380,6 +461,35 @@ namespace HorrorAudio.Editor
             Check(!game.TryActivate(),"Nessun doppio conteggio del sistema "+(index+1));
             next=EditorApplication.timeSinceStartup+3;
             SessionState.SetInt(Key,4);
+        }
+
+        static void CheckRoomFinishes(FacilityGame game)
+        {
+            var wall = game.entryGates[0].transform.Find("Parete sinistra").GetComponent<BoxCollider>();
+            Check(wall.enabled && wall.gameObject.activeInHierarchy && wall.bounds.size.y >= 3.59f &&
+                !GameObject.Find("Montante finestra"),"Parete piena tra guardiola e ventilazione");
+            var rotor = GameObject.Find("Rotore Ventilazione");
+            var housing = GameObject.Find("Incasso turbina");
+            var block = GameObject.Find("Ventilatore").GetComponent<BoxCollider>().bounds;
+            var flange = housing.transform.Find("Flangia turbina").GetComponent<MeshRenderer>().bounds;
+            Check(rotor.transform.localScale.x < .6f && flange.min.y > block.min.y &&
+                flange.max.y < block.max.y && flange.min.x < block.max.x &&
+                !GameObject.Find("Griglia ventola"),"Ventola compatta integrata nel basamento");
+            var floor = AssetDatabase.LoadAssetAtPath<Material>("Assets/HorrorAudio/Materials/Floor.mat");
+            int roomFloors = 0;
+            foreach (var renderer in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+            {
+                if (renderer.name != "Pavimento" && renderer.name != "Pavimento officina") continue;
+                Check(renderer.sharedMaterial == floor,"Cemento uniforme in "+renderer.transform.parent.name);
+                roomFloors++;
+            }
+            Check(roomFloors == 9 && !GameObject.Find("Linea di sicurezza") && !GameObject.Find("Giunto") &&
+                !GameObject.Find("Listello grigliato") && !GameObject.Find("Listello passerella"),
+                "Pavimenti uniformi in tutte le stanze senza strisce o listelli");
+            var soundscape = FacilitySoundscape.Current;
+            Check(soundscape.workshopGrate.isTrigger && soundscape.loadingGrate.isTrigger &&
+                !soundscape.workshopGrate.GetComponent<Renderer>() && !soundscape.loadingGrate.GetComponent<Renderer>(),
+                "Zone sonore conservate sotto il pavimento uniforme");
         }
 
         static void CheckWorkshopRoutes(FacilityGame game)
@@ -409,27 +519,51 @@ namespace HorrorAudio.Editor
                 !soundscape.UsesGrateSurface(alcove), "La passerella usa il timbro della griglia e la nicchia quello della lamiera");
         }
 
+        static void CheckLoadingAlternatives(FacilityGame game)
+        {
+            var approach = new Vector3(0,0,-10.50f);
+            var exit = game.finalExitZone.bounds.center;
+            bool InLoading(Vector3 p) => p.z < -10.15f && p.x > -1.32f && p.x < 12.72f;
+            bool CrossesNorthRow(Vector3 p) => Mathf.Abs(p.z+12.5f)<.26f;
+            var middle = RouteDistance(game,exit,false,approach,
+                p => InLoading(p) && (!CrossesNorthRow(p) || (p.x > 3.74f && p.x < 4.77f)));
+            var east = RouteDistance(game,exit,false,approach,
+                p => InLoading(p) && (!CrossesNorthRow(p) || p.x > 9.35f));
+            Check(middle >= 20f && east >= 25f,
+                FormattableString.Invariant($"Due vie nel labirinto di carico: corsia centrale {middle:F1} m, giro est {east:F1} m"));
+
+            var shipping = new Vector3(11.13f,0,-14.02f);
+            var towardDeadEnd = RouteDistance(game,exit,false,shipping,p => InLoading(p) &&
+                (Mathf.Abs(p.z+15.5f)>.26f || p.x > 10.3f));
+            Check(towardDeadEnd < 0 && RouteDistance(game,exit,false,shipping,InLoading) > 0,
+                "Il lato sbagliato finisce al banco spedizioni e obbliga a tornare al bivio");
+        }
+
         static void CheckVentilationLabyrinth(FacilityGame game)
         {
-            var gallery = RouteDistance(game,new Vector3(-12.5f,0,3f),false,new Vector3(-12.5f,0,0),
-                p => p.x <= -12.4f && p.z > -1.2f && p.z < 3.85f);
-            Check(gallery >= 10f,FormattableString.Invariant($"Galleria di ispezione collegata da entrambi i varchi ({gallery:F1} m)"));
+            Check(!GameObject.Find("Galleria di ispezione") && GameObject.Find("Ovest esterno") &&
+                GameObject.Find("Raccordo condotta al varco"),
+                "Ventilazione senza stanzetta posteriore e condotta raccordata al varco");
+            Check(UnityEngine.Object.FindObjectsByType<TextMesh>(FindObjectsInactive.Include,FindObjectsSortMode.None).Length==0,
+                "Nessuna scritta nella scena");
             var entry = new Vector3(-4.5f,0,0);
             var controller = RouteDistance(game,Approach(game.devices[0]),false,entry,
                 p => p.x < -4.15f && p.z > -3.85f && p.z < 3.85f);
-            Check(controller >= 11f,FormattableString.Invariant($"Il quadro della turbina richiede le svolte interne ({controller:F1} m)"));
+            Check(controller >= 6f,FormattableString.Invariant($"Il quadro della turbina si raggiunge passando accanto agli impianti ({controller:F1} m)"));
         }
 
         static void CheckGeneratorLabyrinth(FacilityGame game)
         {
             var from = new Vector3(4.5f,0,0);
             var to = Approach(game.devices[2]);
-            bool InsideGenerator(Vector3 p) => p.x > 4.1f && p.z > -3.85f && p.z < 3.85f;
+            bool InsideGenerator(Vector3 p) => p.x > 4.1f && p.z > -3.76f && p.z < 3.76f;
             float approach = RouteDistance(game,to,false,from,InsideGenerator);
-            Check(approach >= 8f,FormattableString.Invariant($"Le celle impongono un percorso fino al generatore ({approach:F1} m)"));
-            float easternAisle = RouteDistance(game,new Vector3(12.5f,0,2.9f),false,from,
-                p => InsideGenerator(p) && (p.x < 10.4f || p.z > .65f));
-            Check(easternAisle >= 10f,"La corsia a est si raggiunge dal giro a nord dei ricambi");
+            Check(approach >= 13f,FormattableString.Invariant($"Il quadro è oltre la sala trasformatori ampliata ({approach:F1} m)"));
+            float north = RouteDistance(game,to,false,from,p => InsideGenerator(p) &&
+                (Mathf.Abs(p.x-16.5f)>.26f || p.z>1.30f));
+            float south = RouteDistance(game,to,false,from,p => InsideGenerator(p) &&
+                (Mathf.Abs(p.x-16.5f)>.26f || p.z< -1.30f));
+            Check(north > 0 && south > 0,"Due percorsi praticabili intorno ai trasformatori");
         }
 
         // Flood-fill a physical clearance grid using actual scene colliders and floor support.
@@ -452,7 +586,7 @@ namespace HorrorAudio.Editor
                 var (p,steps)=queue.Dequeue();if(p==end)return steps*.5f;
                 foreach(var dir in directions)
                 {
-                    var n=p+dir;if(n.x < -37 || n.x > 27 || n.y < -24 || n.y > 27 || !seen.Add(n))continue;
+                    var n=p+dir;if(n.x < -29 || n.x > 42 || n.y < -45 || n.y > 27 || !seen.Add(n))continue;
                     var pos=new Vector3(n.x*.5f,0,n.y*.5f);
                     if (allowed != null && !allowed(pos)) continue;
                     if(excludeDirect && Mathf.Abs(pos.x+4)<.51f && Mathf.Abs(pos.z)<4)continue;

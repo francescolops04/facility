@@ -43,10 +43,10 @@ namespace HorrorAudio
         internal bool Finished => finished;
         static int index, schedule;
         static readonly string[] Questions = {
-            "Quanto era chiara la direzione della pompa?",
-            "Quanto era chiaro se ti stavi avvicinando?",
-            "Quanto era percepibile il cambiamento acustico entrando nella sala?",
-            "Quanto ti sei sentito coinvolto nella ricerca?"
+            "How clear was the direction of the pump?",
+            "How easy was it to tell you were getting closer?",
+            "How noticeable was the change in sound when you entered the room?",
+            "How engaged did you feel during the search?"
         };
         static readonly int[] ratings = new int[4];
         readonly FacilityGame game;
@@ -74,7 +74,7 @@ namespace HorrorAudio
                 journal = new StreamWriter(stream) { AutoFlush = true };
                 if (stream.Length == 0) journal.WriteLine("utc,prova,rendering,lato_pompa,secondi_attivi,evento,dettaglio,x,z,yaw_gradi,metri,occlusione,RMS_sx_dBFS,RMS_dx_dBFS,condizione,colpo_previsto,lato_colpo");
             }
-            catch (Exception e) { issue = "Cronologia non disponibile: " + e.Message; }
+            catch (Exception e) { issue = "Session log unavailable: " + e.Message; }
         }
 
         void Log(string evento, string detail = "", bool meter = false)
@@ -94,7 +94,7 @@ namespace HorrorAudio
                 }
                 journal.WriteLine(FormattableString.Invariant($"{DateTime.UtcNow:O},{trial.number},{trial.rendering},{trial.targetSide},{trial.seconds:F3},{evento},{detail},{pos.x:F3},{pos.z:F3},{yaw:F1},{trial.meters:F3},{(device ? device.Occlusion : 0):F2},{l},{r},{trial.condition},{(trial.distractorPlanned ? 1 : 0)},{trial.pipeSide}"));
             }
-            catch (Exception e) { issue = "Scrittura cronologia fallita: " + e.Message; CloseJournal(); }
+            catch (Exception e) { issue = "Could not write the session log: " + e.Message; CloseJournal(); }
         }
 
         internal void CloseJournal() { journal?.Dispose(); journal = null; }
@@ -117,7 +117,7 @@ namespace HorrorAudio
                 string max = validMeterSamples == 0 ? "" : Db(maximumRms);
                 file.WriteLine(FormattableString.Invariant($"{trial.number},{trial.rendering},{trial.targetSide},{trial.firstSide},{trial.outcome},{trial.seconds:F2},{trial.meters:F2},{trial.failedAttempts},{validMeterSamples},{max},{Heard[perception]},{trial.condition},{(trial.distractorPlanned ? 1 : 0)},{trial.pipeSide}"));
             }
-            catch (Exception e) { issue = "Scrittura riepilogo fallita: " + e.Message; }
+            catch (Exception e) { issue = "Could not save the summary: " + e.Message; }
         }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetSession() { session = null; TestFolder = null; }
@@ -277,7 +277,7 @@ namespace HorrorAudio
                 File.WriteAllText(path + ".tmp", JsonUtility.ToJson(data, true));
                 File.Move(path + ".tmp", path);
             }
-            catch (Exception error) { issue = "Salvataggio fallito: " + error.Message; Debug.LogError(issue); }
+            catch (Exception error) { issue = "Could not save: " + error.Message; Debug.LogError(issue); }
         }
 
         internal void Finish(string outcome)
@@ -304,17 +304,17 @@ namespace HorrorAudio
 
         internal void Draw(float w, float h, GUIStyle style)
         {
-            string message = "Prova " + (index + 1) + " / " + TrialCount + "   •   Trova la pompa ascoltando. Mira al quadro e premi E.\nWASD e mouse per muoverti   •   R per uscire";
+            string message = "Trial " + (index + 1) + " / " + TrialCount + "   •   Listen for the pump. Aim at the control panel and press E.\nWASD and mouse to move   •   R to exit";
             if (finished)
             {
-                if (issue != null) message = issue + "\nR per uscire.";
-                else if (trial.outcome == "audio_error") message = "Errore audio. Prova interrotta. Premi R per uscire.";
-                else if (perception == 0) message = "Hai sentito il segnale della pompa durante questa ricerca?\n1  Per niente       2  Con difficoltà       3  Chiaramente";
-                else if (index < TrialCount - 1) message = "Prova registrata. Premi Spazio per la prossima ricerca.";
-                else if (question < Questions.Length) message = Questions[question] + "\nPremi un numero da 1 (per niente) a 5 (molto).";
-                else message = "Sessione salvata. Premi Spazio per tornare al gioco.";
+                if (issue != null) message = issue + "\nPress R to exit.";
+                else if (trial.outcome == "audio_error") message = "Audio error. The trial ended early. Press R to exit.";
+                else if (perception == 0) message = "Did you hear the pump signal during the search?\n1  Not at all       2  Barely       3  Clearly";
+                else if (index < TrialCount - 1) message = "Trial saved. Press Space for the next search.";
+                else if (question < Questions.Length) message = Questions[question] + "\nPress a number from 1 (not at all) to 5 (very).";
+                else message = "Session saved. Press Space to return to the game.";
             }
-            else if (Cursor.lockState != CursorLockMode.Locked) message += "\nClicca per riprendere.";
+            else if (Cursor.lockState != CursorLockMode.Locked) message += "\nClick to resume.";
             GUI.Box(new Rect(20, 20, Mathf.Min(720, w - 40), 130), "");
             GUI.Label(new Rect(35, 31, Mathf.Min(690, w - 70), 115), message, style);
             if (!finished) GUI.Label(new Rect(w / 2 - 5, h / 2 - 12, 24, 30), "+", style);

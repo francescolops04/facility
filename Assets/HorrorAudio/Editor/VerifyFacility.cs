@@ -27,6 +27,22 @@ namespace HorrorAudio.Editor
             Run();
         }
 
+        public static void VerifyFinale()
+        {
+            ExitPresenceSetup.Install();
+            if (!GeometrySeals.Inspect("impianto-uscita").Passed)
+                throw new InvalidOperationException("Pareti o serrande della nuova pianta da verificare.");
+            VerifyPlaythrough();
+        }
+
+        public static void VerifyPresentation()
+        {
+            DepartmentLayout.RefreshPresentation();
+            if (!GeometrySeals.Inspect("ritocchi-piantina").Passed)
+                throw new InvalidOperationException("Pareti o serrande da verificare.");
+            VerifyPlaythrough();
+        }
+
         public static void VerifyDepartments()
         {
             DepartmentLayout.Apply();

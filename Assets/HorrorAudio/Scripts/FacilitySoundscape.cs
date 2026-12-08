@@ -11,6 +11,7 @@ namespace HorrorAudio
         public FirstRoomPlayer player;
         public float stepDistance=1.25f;
         public BoxCollider workshopGrate;
+        public BoxCollider loadingGrate;
         public bool Ready { get; private set; }
         public string Issue { get; private set; }
         public int FootstepsPlayed { get; private set; }
@@ -109,12 +110,15 @@ namespace HorrorAudio
         }
         internal bool UsesGrateSurface(Vector3 position)
         {
-            if (workshopGrate)
-            {
-                var bounds = workshopGrate.bounds;
-                if (bounds.Contains(new Vector3(position.x,bounds.center.y,position.z))) return true;
-            }
-            return position.z > 4 && Mathf.Abs(position.x) < 4;
+            return OnSurface(workshopGrate,position) || OnSurface(loadingGrate,position) ||
+                (position.z > 4 && Mathf.Abs(position.x) < 4);
+        }
+
+        static bool OnSurface(BoxCollider surface,Vector3 position)
+        {
+            if (!surface) return false;
+            var bounds = surface.bounds;
+            return bounds.Contains(new Vector3(position.x,bounds.center.y,position.z));
         }
 
         public bool PlayFootstep()
@@ -122,8 +126,11 @@ namespace HorrorAudio
             int selected=steps.Next();
             float guideTrim=GuideIsActive ? .84f : 1f;
             var pos = player.transform.position;
-            bool plate = pos.x < -1.4f && pos.z < -4;
+            bool plate = (pos.x < -1.4f && pos.z < -4) || (pos.z < -10 && pos.x > -1.4f);
             bool grate = UsesGrateSurface(pos);
+            guideTrim *= player.FootstepVolume;
+            if (!PumpStudy.Active && game.exitPresence)
+                game.exitPresence.HearStep(pos,grate);
             if (!PumpStudy.Active && (plate || grate))
             {
                 int kind = grate ? 1 : 0;

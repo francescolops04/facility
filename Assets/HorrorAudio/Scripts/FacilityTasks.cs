@@ -73,41 +73,42 @@ namespace HorrorAudio
             return true;
         }
 
-        string Objective()
+        internal string CurrentObjective()
         {
             switch (ActivatedCount)
             {
                 case 0:
-                    if (!TurbineStarted) return "Ventilazione · Tieni premuto E sul quadro per avviare la turbina.";
-                    return VentHatchOpen ? "Ventilazione · Rimuovi il filtro ostruito."
-                        : "Ventilazione · Segui il rumore nell’officina e cerca lo sportello.";
+                    if (!TurbineStarted) return "Find the ventilation control.";
+                    return VentHatchOpen ? "Remove the clogged filter." : "Follow the sound into the workshop.";
                 case 1:
-                    if (!pumpControls) return "Pompe · Al bivio segui il segnale e trova il quadro attivo.";
-                    if (WrongValveFeedback) return "La pressione non scende. Ascolta e prova l’altro ramo.";
-                    return PumpPressureReleased ? "Pompe · Pressione scaricata. Riattiva il quadro del ramo."
-                        : "Pompe · Segui il segnale e apri la valvola sul ramo in pressione.";
-                case 2: return HasFuse ? "Generatore · Porta il fusibile al generatore e inseriscilo con E."
-                    : FuseCabinetOpen || !fuseCabinetDoor ? "Generatore · Recupera il fusibile nel deposito ricambi."
-                    : "Generatore · Segui il segnale ovattato nel deposito ricambi.";
-                default: return "Raggiungi l’uscita verde.";
+                    if (!entryGates[1].IsOpen) return "Follow the signal to the pump room.";
+                    return pumpControls && !PumpPressureReleased ? "Find the active branch and turn its valve."
+                        : "Restart the pumps at the active control.";
+                case 2:
+                    if (HasFuse) return "Insert the fuse at the generator.";
+                    return FuseCabinetOpen ? "Take the fuse." : "Follow the muffled signal to the fuse.";
+                default:
+                    return "Follow the emergency lights to the exit.";
             }
         }
 
-        string DevicePrompt(DeviceBeacon aimed)
+        internal string InteractionHint()
         {
-            if (VentRepairPrompt() is string repair) return repair;
-            if (AimedPumpValve() >= 0) return PumpPressureReleased ? "PRESSIONE SCARICATA" : "[ E ]  GIRA LA VALVOLA";
-            if (AimingAtFuseCabinet()) return "[ E ]  APRI L’ARMADIETTO";
-            if (AimingAtFuse()) return "[ E ]  PRENDI IL FUSIBILE";
-            if (!aimed) return null;
-            if (!aimed.enabled) return "QUADRO DI RISERVA";
-            if (aimed.Activated) return "SISTEMA ATTIVO";
-            if (aimed != CurrentDevice) return "RIPRISTINA PRIMA GLI ALTRI SISTEMI";
-            if (ActivatedCount == 0) return TurbineStarted ? "TURBINA IN MOTO · FILTRO OSTRUITO"
-                : "[ TIENI E ]  AVVIA LA TURBINA";
-            if (ActivatedCount == 2 && spareFuse)
-                return HasFuse ? "[ E ]  INSERISCI IL FUSIBILE" : "MANCA IL FUSIBILE · CERCA NEL DEPOSITO";
-            return pumpControls && !PumpPressureReleased ? "SCARICA LA PRESSIONE ALLA VALVOLA" : "[ E ]  RIATTIVA LE POMPE";
+            if (AtPumpDoor()) return entryGates[1].Ajar ? "Press E to open the door." : "Press E to crack the door.";
+            if (TurbineStarted)
+            {
+                var ventPart = AimedVentPart();
+                if (ventPart) return ventPart == ventHatch ? "Press E to open the hatch." : "Press E to remove the filter.";
+            }
+            if (AimedPumpValve() >= 0 && !PumpPressureReleased) return "Press E to turn the valve.";
+            if (AimingAtFuseCabinet()) return "Press E to open the cabinet.";
+            if (AimingAtFuse()) return "Press E to take the fuse.";
+
+            var device = AimedDevice();
+            if (!device || !device.enabled || device != CurrentDevice) return null;
+            if (ActivatedCount == 0) return TurbineStarted ? null : "Hold E to start the turbine.";
+            if (ActivatedCount == 1) return pumpControls && !PumpPressureReleased ? null : "Press E to restart the pumps.";
+            return spareFuse && !HasFuse ? null : "Press E to install the fuse.";
         }
     }
 }

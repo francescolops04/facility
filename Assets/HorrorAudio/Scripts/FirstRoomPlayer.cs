@@ -21,10 +21,15 @@ namespace HorrorAudio
         internal event System.Action<float> Walked;
         CharacterController controller;
         public bool Running { get; private set; }
+        internal bool Crouching { get; private set; }
+        internal float FootstepVolume => Crouching ? .28f : 1f;
+        float standingHeight;
+        Vector3 standingCenter;
+        float LowHeight => Mathf.Max(controller.radius*2f,standingHeight*.62f);
         float travelSpeed, stride;
         Vector3 eye;
         bool bob, runSelected, spaceHeld;
-        void Awake() { controller = GetComponent<CharacterController>(); eye = view ? view.localPosition : Vector3.zero; sensitivity = PlayerPrefs.GetFloat("MouseSensitivity", sensitivity); bob = PlayerPrefs.GetInt("ViewBob", 0) == 1; }
+        void Awake() { controller = GetComponent<CharacterController>(); standingHeight = controller.height; standingCenter = controller.center; eye = view ? view.localPosition : Vector3.zero; sensitivity = PlayerPrefs.GetFloat("MouseSensitivity", sensitivity); bob = PlayerPrefs.GetInt("ViewBob", 0) == 1; }
         void Start() { if(!menuManaged) Capture(true); }
         public void Capture(bool capture)
         {
@@ -51,6 +56,8 @@ namespace HorrorAudio
                 input.x = (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed ? 1 : 0);
                 input.y = (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed ? 1 : 0);
             }
+            SetCrouch(menuManaged && !PumpStudy.Active && keyboard != null &&
+                (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed));
             ReadRunInput(keyboard, input, PumpStudy.Active);
 
             Advance(input, Time.deltaTime);
@@ -61,13 +68,43 @@ namespace HorrorAudio
             if (studyActive) runSelected = false;
             else if (pressed && !spaceHeld) runSelected = !runSelected;
             spaceHeld = pressed;
-            Running = !studyActive && input.sqrMagnitude > 0 && (runSelected || (keyboard != null && keyboard.shiftKey.isPressed));
+            Running = !studyActive && !Crouching && input.sqrMagnitude > 0 && (runSelected || (keyboard != null && keyboard.shiftKey.isPressed));
         }
+        internal void SetCrouch(bool active)
+        {
+            if (active == Crouching) return;
+            if (!active && !CanStand()) return;
+            Crouching = active;
+            if (active) Running = false;
+            float height = active ? LowHeight : standingHeight;
+            controller.height = height;
+            controller.center = standingCenter + Vector3.up*((height-standingHeight)*.5f);
+        }
+
+        bool CanStand()
+        {
+            float radius = Mathf.Max(.025f,controller.radius - controller.skinWidth*.3f);
+            var head = transform.TransformPoint(standingCenter + Vector3.up*(standingHeight*.5f-controller.radius));
+            var lowHead = head - transform.up*(standingHeight-LowHeight);
+            foreach (var hit in Physics.OverlapCapsule(lowHead,head,radius,~0,QueryTriggerInteraction.Ignore))
+                if (hit != controller && !hit.transform.IsChildOf(transform)) return false;
+            return true;
+        }
+
+        internal void Respawn(Vector3 position,Quaternion orientation)
+        {
+            controller.enabled = false;
+            transform.SetPositionAndRotation(position,orientation);
+            controller.enabled = true;
+            pitch = 0;
+            view.localRotation = Quaternion.identity;
+        }
+
         internal void Advance(Vector2 input, float seconds)
         {
             input = Vector2.ClampMagnitude(input, 1);
             verticalSpeed = controller.isGrounded ? -2 : verticalSpeed + Physics.gravity.y * seconds;
-            travelSpeed = input.sqrMagnitude == 0 ? 0 : Mathf.MoveTowards(travelSpeed, speed * (Running ? 1.75f : 1f), 24 * seconds);
+            travelSpeed = input.sqrMagnitude == 0 ? 0 : Mathf.MoveTowards(travelSpeed, speed * (Crouching ? .54f : Running ? 1.75f : 1f), 24 * seconds);
             Vector3 move = (transform.right * input.x + transform.forward * input.y) * travelSpeed;
             move.y = verticalSpeed;
             Vector3 before = transform.position;
@@ -80,7 +117,10 @@ namespace HorrorAudio
                 stride += traveled * 4.8f;
             }
             float offset = bob && !PumpStudy.Active && input.sqrMagnitude > 0 ? Mathf.Sin(stride) * .023f : 0;
-            view.localPosition = Vector3.MoveTowards(view.localPosition, eye + Vector3.up * offset, seconds * .4f);
+            float drop = Crouching ? standingHeight-LowHeight : 0f;
+            var targetEye = eye + Vector3.up * (offset-drop);
+            float eyeSpeed = Mathf.Abs(view.localPosition.y-targetEye.y) > .052f ? 3.1f : .4f;
+            view.localPosition = Vector3.MoveTowards(view.localPosition,targetEye,seconds*eyeSpeed);
         }
         void OnGUI()
         {

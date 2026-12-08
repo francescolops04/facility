@@ -141,12 +141,12 @@ namespace HorrorAudio
             }
             return false;
         }
-        public void Activate()
+        public void Activate(bool playAudio = true)
         {
             if (Activated) return;
             Activated = true;
             SignalActive = false;
-            if (activationAudio && FacilitySoundscape.Current != null) FacilitySoundscape.Current.Activation(SourceTransform.position);
+            if (playAudio && activationAudio && FacilitySoundscape.Current != null) FacilitySoundscape.Current.Activation(SourceTransform.position);
             if (instance.isValid()) instance.stop(FMOD.Studio.STOP_MODE.ALLOWFADEOUT);
             if (indicator != null)
             {

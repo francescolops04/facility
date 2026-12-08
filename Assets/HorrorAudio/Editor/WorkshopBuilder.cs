@@ -25,7 +25,7 @@ namespace HorrorAudio.Editor
             lamp = Mat("Neon officina", Color.white, 0, new Color(2.2f,2.4f,2.3f));
             concrete = Mat("Concrete", Color.gray);
             // The workshop occupies the south-west corner between the control room and ventilation.
-            Block("Pavimento officina",-7.2f,-.15f,-8,11.6f,.3f,8,deck);
+            Block("Pavimento officina",-7.2f,-.15f,-8,11.6f,.3f,8,Mat("Floor", new Color(.09f,.12f,.13f)));
             Block("Copertura",-7.2f,3.65f,-8,11.6f,.2f,8,concrete);
             Block("Parete sud",-7.2f,1.8f,-12,11.6f,3.6f,.24f,concrete);
             Block("Parete est",-1.4f,1.8f,-8,.24f,3.6f,8,concrete);
@@ -39,17 +39,10 @@ namespace HorrorAudio.Editor
                 if (part.name.StartsWith("Parete") && part.position.x < -2) { part.gameObject.SetActive(false); break; }
             Block("Pilastro ingresso",-3.87f,1.8f,-4,.26f,3.6f,.25f,steel);
             Block("Architrave ingresso",-2.65f,3.26f,-4,2.6f,.74f,.3f,teal);
-            // Wired observation window from the control room into ventilation.
-            foreach (Transform part in game.entryGates[0].transform)
-                if (part.name.StartsWith("Parete") && part.position.z < -2) { part.gameObject.SetActive(false); break; }
-            Block("Davanzale",-4,.47f,-2.6f,.3f,.94f,2.8f,teal);
-            Block("Telaio superiore",-4,3,-2.6f,.3f,1.2f,2.8f,steel);
-            for (int i=0;i<5;i++) Block("Montante finestra",-4,1.65f,-3.92f+i*.66f,.08f,1.5f,.045f,steel);
             for (int i=0;i<5;i++)
             {
                 float x=-12+i*2.35f;
                 Block("Trave",x,3.42f,-8,.15f,.29f,7.9f,steel);
-                Block("Giunto lamiera",x,.008f,-8,.018f,.014f,7.9f,steel);
                 Block("Luce lineare",x,3.18f,-8,.11f,.07f,1.8f,lamp);
             }
             for (int i=0;i<3;i++)
@@ -72,8 +65,7 @@ namespace HorrorAudio.Editor
             }
             var workLight=Lamp("Luce banco",new Vector3(-7,2.8f,-8),new Color(.78f,.92f,1),3,12,room);
             Lamp("Luce ingresso",new Vector3(-2.65f,2.7f,-5),new Color(1,.65f,.32f),2,7,room);
-            // Fixed louvers and moving blades are visible from the observation window.
-            var fan=Machine(game.devices[0], new Vector3(-7.78f,1.25f,.1f), "fan-running.wav",workLight,90);
+            var fan=Machine(game.devices[0], new Vector3(-7.78f,.85f,.1f), "fan-running.wav",workLight,90);
             for (int i=0;i<8;i++)
             {
                 float a=i*45*Mathf.Deg2Rad;
@@ -81,7 +73,7 @@ namespace HorrorAudio.Editor
                 blade.transform.localPosition=new Vector3(-Mathf.Sin(a)*.49f,Mathf.Cos(a)*.49f,0);
                 blade.transform.localRotation=Quaternion.Euler(0,0,i*45+17);
             }
-            for(int i=0;i<9;i++) Block("Griglia ventola",-7.63f,1.25f,-.8f+i*.22f,.055f,1.94f,.036f,steel);
+            DepartmentLayout.FitTurbine(fan, steel);
             var engine=Machine(game.devices[2],new Vector3(7.04f,1,-.4f),"engine-running.wav",
                 Lamp("Spia generatore",new Vector3(7,2.8f,0),new Color(1,.66f,.25f),1,7,room),-90);
             for(int i=0;i<5;i++)
@@ -97,8 +89,6 @@ namespace HorrorAudio.Editor
                 var spoke=Box("Razza valvola",pump.position,new Vector3(.07f,.62f,.06f),ochre,pump);
                 spoke.transform.localRotation=Quaternion.Euler(0,0,i*60);
             }
-            for(int i=0;i<18;i++)
-                Block("Listello grigliato",0,.018f,4.22f+i*.49f,7.85f,.025f,.045f,steel);
             foreach(var text in new[]{"OFFICINA","VENTILAZIONE"})
             {
                 bool first=text=="OFFICINA";

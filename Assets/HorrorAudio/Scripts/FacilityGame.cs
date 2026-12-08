@@ -11,6 +11,7 @@ namespace HorrorAudio
         public DeviceBeacon[] devices;
         public PowerGate[] entryGates;
         public PowerGate exitGate;
+        public FacilityPresence exitPresence;
         public int ActivatedCount { get; private set; }
         public bool Completed { get; private set; }
         public DeviceBeacon CurrentDevice => ActivatedCount < devices.Length ? devices[ActivatedCount] : null;
@@ -19,15 +20,15 @@ namespace HorrorAudio
         internal PumpStudy study;
         GameplayRecorder recorder;
         static int sharing;
-        static bool continueGame;
+        static bool continueGame, retryExit;
         internal bool TestMode;
-        internal enum ScreenState { Menu, Sharing, Controls, Playing, Paused, Settings, Complete }
+        internal enum ScreenState { Menu, Sharing, Controls, Playing, Paused, Settings, Complete, Failed }
         internal ScreenState Screen { get; private set; } = ScreenState.Menu;
         ScreenState settingsReturn;
         bool started;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetChoice() { sharing=0; continueGame=false; Time.timeScale=1; }
+        static void ResetChoice() { sharing=0; continueGame=false; retryExit=false; Time.timeScale=1; }
         void Awake() { player.menuManaged=true; }
         void Start()
         {
@@ -55,8 +56,9 @@ namespace HorrorAudio
             SetScreen(ScreenState.Playing);
             startedAt=Time.time;
             entryGates[0].Open();
-            devices[0].BeginSignal();
             if(sharing==1) recorder=GameplayRecorder.Begin(this);
+            if (retryExit) RestoreExitCheckpoint();
+            else devices[0].BeginSignal();
         }
         internal void SetScreen(ScreenState state)
         {
@@ -87,7 +89,7 @@ namespace HorrorAudio
         {
             if(recorder) recorder.End("ritorno_menu");
             if(PumpStudy.Active) { study.Finish("interrupted"); study.EndLogging(); PumpStudy.CancelSession(); }
-            sharing=0; continueGame=false;
+            sharing=0; continueGame=false; retryExit=false;
             RestartScene();
         }
         public void Restart()
@@ -96,6 +98,20 @@ namespace HorrorAudio
             continueGame=true;
             RestartScene();
         }
+        internal void LoseToExitPresence()
+        {
+            if (Screen != ScreenState.Playing) return;
+            if (recorder) recorder.End("raggiunto_all_uscita");
+            SetScreen(ScreenState.Failed);
+        }
+
+        internal void RetryExit()
+        {
+            if (Screen != ScreenState.Failed) return;
+            retryExit = true;
+            Restart();
+        }
+
         void RestartScene()
         {
             Time.timeScale=1; SetAudioPaused(false);
@@ -119,6 +135,7 @@ namespace HorrorAudio
             study?.Finish("interrupted");study?.EndLogging();
             if(recorder)recorder.End("chiusura");
             Time.timeScale=1;SetAudioPaused(false);DisposeMenuTextures();
+            DisposeBlackout();
         }
         DeviceBeacon AimedDevice()
         {
@@ -127,6 +144,7 @@ namespace HorrorAudio
         }
         bool AtPumpDoor()
         {
+            if (ActivatedCount != 1) return false;
             var delta=entryGates[1].transform.position+Vector3.up*1.6f-view.transform.position;
             return !entryGates[1].IsOpen && delta.magnitude<2.3f && Vector3.Dot(delta.normalized,view.transform.forward)>.65f;
         }
@@ -188,7 +206,7 @@ namespace HorrorAudio
                 else if(entryGates[1].Ajar){entryGates[1].Open();if(recorder)recorder.Mark("porta_aperta");}
                 else {entryGates[1].Crack();if(recorder)recorder.Mark("porta_socchiusa");}
             }
-            if(!Completed && ActivatedCount==devices.Length && exitGate.FullyOpen && player.transform.position.z< -6.2f && Mathf.Abs(player.transform.position.x)<1.25f)
+            if (!Completed && AtFinalExit())
             {
                 if(recorder)recorder.End("fine");
                 Completed=true;elapsed=Time.time-startedAt;SetScreen(ScreenState.Complete);

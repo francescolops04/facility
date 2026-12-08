@@ -72,6 +72,7 @@ namespace HorrorAudio
         {
             exitPowerAt = Time.time;
             exitGate.Open();
+            StartBlackout();
             UpdateExitGuides();
         }
 

@@ -45,7 +45,6 @@ namespace HorrorAudio.Editor
             }
             Shape(vent,"Raccordo turbina",PrimitiveType.Cylinder,new Vector3(-8.7f,2.34f,ductZ),new Vector3(.68f,.68f,.68f),paint);
             Shape(vent,"Collare turbina",PrimitiveType.Cylinder,new Vector3(-8.7f,1.74f,ductZ),new Vector3(.91f,.07f,.91f),steel);
-            MountSign(vent,"CONDOTTE / TURBINA",new Vector3(-7.35f,2.28f,3.85f),0,1.95f,.33f,steel);
 
             var pumps = Group(layout,"Pompe — collettore e valvole");
             var pumpRoom = GameObject.Find("02 - Pompe").transform;
@@ -68,7 +67,6 @@ namespace HorrorAudio.Editor
                 float x = side*2.7f;
                 Shape(pumps,"Traversa segnaletica",PrimitiveType.Cube,new Vector3(x,2.87f,6.85f),new Vector3(2.34f,.15f,.29f),steel);
                 Shape(pumps,"Pendino segnaletica",PrimitiveType.Cube,new Vector3(x,3.24f,6.85f),new Vector3(.12f,.69f,.13f),steel);
-                MountSign(pumps,side<0?"RAMO S":"RAMO D",new Vector3(x,2.87f,6.705f),0,1.10f,.25f,steel);
             }
 
             var generator = Group(layout,"Generatore — deposito e quadro");
@@ -82,7 +80,6 @@ namespace HorrorAudio.Editor
             Shape(generator,"Piano banco",PrimitiveType.Cube,new Vector3(9.55f,1.05f,2.68f),new Vector3(1.23f,.08f,.75f),steel);
             Shape(generator,"Staffa lampada ricambi",PrimitiveType.Cube,new Vector3(9.55f,2.12f,3.65f),new Vector3(.24f,.13f,.45f),steel);
             Shape(generator,"Lampada ricambi",PrimitiveType.Cube,new Vector3(9.55f,2.12f,3.45f),new Vector3(1.3f,.23f,.10f),amber);
-            MountSign(generator,"DEPOSITO RICAMBI",new Vector3(9.55f,2.65f,3.85f),0,1.80f,.33f,steel);
             Shape(generator,"Vassoio portafusibile",PrimitiveType.Cube,new Vector3(9.55f,1.12f,2.56f),new Vector3(.49f,.07f,.24f),steel);
             var fuse = MakeFuse(generator,new Vector3(9.55f,1.23f,2.56f),pale,warning,true);
             game.spareFuse = fuse;
@@ -99,8 +96,11 @@ namespace HorrorAudio.Editor
             game.installedFuse = fitted.gameObject;
 
             BuildRepairs(game, layout, pumps);
-            FitExistingSigns(game, layout, steel);
             FitWorkshop(layout, steel);
+            AttachPortalDuct();
+            DressControlDesk();
+            UnifyRoomFinishes(game);
+            RemoveWorldLabels();
 
             EditorUtility.SetDirty(game);
             EditorSceneManager.MarkSceneDirty(game.gameObject.scene);
@@ -144,10 +144,8 @@ namespace HorrorAudio.Editor
         static void BuildWorkshopRoutes(Transform layout,FacilitySoundscape soundscape,Material steel)
         {
             var routes = Group(layout,"Percorsi officina");
-            var deck = Load("Lamiera officina");
             var paint = Load("Smalto macchine");
             var metal = Load("Metal");
-            var ochre = Load("Ocra di sicurezza");
             var amber = Load("Amber");
 
             // The cabinet bank separates the north shortcut from a winding route by the workbenches.
@@ -184,16 +182,8 @@ namespace HorrorAudio.Editor
                 new Color(.90f,.65f,.38f),.75f,2.45f,routes);
             nookLight.shadows = LightShadows.None;
 
-            var grating = Group(routes,"Passerella grigliata");
-            Shape(grating,"Piano grigliato",PrimitiveType.Cube,new Vector3(-6.78f,.006f,-5.12f),
-                new Vector3(3.88f,.016f,1.97f),metal,collider:true);
-            soundscape.workshopGrate = grating.GetComponentInChildren<BoxCollider>();
-            for (float x=-8.61f;x<-4.89f;x+=.19f)
-                Shape(grating,"Listello grigliato",PrimitiveType.Cube,new Vector3(x,.020f,-5.12f),
-                    new Vector3(.037f,.014f,1.94f),deck);
-            foreach (float x in new[] {-8.69f,-4.86f})
-                Shape(grating,"Bordo di sicurezza",PrimitiveType.Cube,new Vector3(x,.022f,-5.12f),
-                    new Vector3(.065f,.017f,1.97f),ochre);
+            soundscape.workshopGrate = FootstepZone(routes,"Piano grigliato",
+                new Vector3(-6.78f,.006f,-5.12f), new Vector3(3.88f,.016f,1.97f));
             EditorUtility.SetDirty(soundscape);
         }
 
@@ -244,8 +234,6 @@ namespace HorrorAudio.Editor
 
             var hatch = Group(service,"Sportello scorrevole filtro");
             Shape(hatch,"Sportello",PrimitiveType.Cube,hatch.position,new Vector3(.84f,.72f,.075f),steel,hatch.eulerAngles,collider:true);
-            MountSign(hatch,"FILTRO ARIA",hatch.TransformPoint(new Vector3(0,.15f,-.039f)),
-                hatch.eulerAngles.y,.76f,.19f,steel);
             PanelPart(hatch,"Maniglia",PrimitiveType.Cube,new Vector3(0,-.15f,-.062f),new Vector3(.36f,.077f,.09f),warning);
             var filter = Group(service,"Filtro ostruito");
             filter.localPosition = new Vector3(0,0,.21f);
@@ -326,7 +314,6 @@ namespace HorrorAudio.Editor
                 needle.localRotation = Quaternion.Euler(0,0,-53);
                 PanelPart(needle,"Indice",PrimitiveType.Cube,new Vector3(0,.067f,0),new Vector3(.023f,.17f,.015f),steel);
                 game.pumpGaugeNeedles[i] = needle;
-                MountSign(panel,"SCARICO " + branch,panel.TransformPoint(new Vector3(0,-.34f,0)),panel.eulerAngles.y,.66f,.20f,steel);
             }
         }
 
@@ -443,38 +430,153 @@ namespace HorrorAudio.Editor
             }
         }
 
-        static void FitExistingSigns(FacilityGame game,Transform layout,Material steel)
+        internal static void RemoveWorldLabels()
         {
-            var signage=Group(layout,"Targhe porte e quadri");
-            foreach (var gate in game.entryGates)
-                MountGateSign(gate,signage,steel);
-            MountGateSign(game.exitGate,signage,steel);
-            foreach (var device in game.devices)
+            foreach (var label in Object.FindObjectsByType<TextMesh>(FindObjectsInactive.Include,FindObjectsSortMode.None))
             {
-                var label=device.GetComponentInChildren<TextMesh>();
-                label.transform.localPosition=new Vector3(0,1.05f,-.389f);
-                label.characterSize=Mathf.Min(label.characterSize,.013f);
+                if (!label) continue;
+                var parent = label.transform.parent;
+                var plaque = parent && parent.name.StartsWith("Targa ",StringComparison.Ordinal)
+                    ? parent.gameObject : label.gameObject;
+                Object.DestroyImmediate(plaque);
             }
+            var emptyGroup = GameObject.Find("Targhe porte e quadri");
+            if (emptyGroup && emptyGroup.transform.childCount==0) Object.DestroyImmediate(emptyGroup);
         }
 
-        static void MountGateSign(PowerGate gate,Transform signage,Material steel)
+        internal static void AttachPortalDuct()
         {
-            var previous=gate.GetComponentInChildren<TextMesh>();
-            if (previous) Object.DestroyImmediate(previous.gameObject);
-            var root=gate.transform;
-            MountSign(signage,gate.name,root.TransformPoint(new Vector3(0,3.34f,-.175f)),
-                root.eulerAngles.y,gate.name=="USCITA"?1.12f:2.08f,.30f,steel);
+            var vent = GameObject.Find("Ventilazione — turbine e condotte").transform;
+            var old = vent.Find("Raccordo condotta al varco");
+            if (old && old.Find("Gomito curvo")) return;
+            if (old) Object.DestroyImmediate(old.gameObject);
+            var fitting = Group(vent,"Raccordo condotta al varco");
+            var steel = Load("Acciaio brunito");
+            var paint = Load("Smalto macchine");
+            const float entryX = -6.13f, bendStartX = -5.72f, radius = .87f, height = 2.96f, inletZ = .60f;
+            float outletX = bendStartX+radius, bendEndZ = inletZ+radius;
+            var inlet = new Vector3(entryX,height,inletZ);
+            var path = new System.Collections.Generic.List<Vector3> {inlet};
+            var tangents = new System.Collections.Generic.List<Vector3> {Vector3.right};
+            for (int section=0;section<=16;section++)
+            {
+                float angle = Mathf.Lerp(-Mathf.PI*.5f,0f,section/16f);
+                path.Add(new Vector3(bendStartX+radius*Mathf.Cos(angle),height,bendEndZ+radius*Mathf.Sin(angle)));
+                tangents.Add(new Vector3(-Mathf.Sin(angle),0f,Mathf.Cos(angle)));
+            }
+            path.Add(new Vector3(outletX,height,3.94f));
+            tangents.Add(Vector3.forward);
+
+            var elbow = Group(fitting,"Gomito curvo");
+            elbow.position = inlet;
+            elbow.gameObject.AddComponent<MeshFilter>().sharedMesh = SaveDuctMesh(path,tangents);
+            elbow.gameObject.AddComponent<MeshRenderer>().sharedMaterial = paint;
+            Shape(fitting,"Collare ingresso gomito",PrimitiveType.Cylinder,new Vector3(-5.84f,height,inletZ),
+                new Vector3(.94f,.066f,.94f),steel,TurnAlongX);
+            Shape(fitting,"Collare a parete",PrimitiveType.Cylinder,new Vector3(outletX,height,3.80f),
+                new Vector3(1.00f,.073f,1.00f),steel,new Vector3(90,0,0));
+            Shape(fitting,"Staffa a soffitto",PrimitiveType.Cube,new Vector3(outletX,3.46f,2.58f),
+                new Vector3(.12f,.25f,.16f),steel);
+            Shape(fitting,"Piastra staffa",PrimitiveType.Cube,new Vector3(outletX,3.54f,2.58f),
+                new Vector3(.34f,.09f,.29f),steel);
+        }
+
+        static Mesh SaveDuctMesh(System.Collections.Generic.List<Vector3> centers,
+            System.Collections.Generic.List<Vector3> tangents)
+        {
+            const string assetPath = "Assets/HorrorAudio/Scenes/VentilationElbow.asset";
+            const int sides = 24;
+            const float ductRadius = .42f;
+            int samples = centers.Count, ring = sides+1;
+            var vertices = new Vector3[samples*ring];
+            var normals = new Vector3[vertices.Length];
+            var uv = new Vector2[vertices.Length];
+            var triangles = new int[(samples-1)*sides*6];
+            float distance = 0;
+            int triangle = 0;
+            for (int i=0;i<samples;i++)
+            {
+                if (i>0) distance += Vector3.Distance(centers[i],centers[i-1]);
+                Vector3 side = Vector3.Cross(tangents[i],Vector3.up);
+                for (int j=0;j<=sides;j++)
+                {
+                    float fraction = (float)j/sides, angle = fraction * 2f*Mathf.PI;
+                    int index = i*ring+j;
+                    var normal = Vector3.up*Mathf.Cos(angle)+side*Mathf.Sin(angle);
+                    vertices[index] = centers[i]-centers[0]+ductRadius*normal;
+                    normals[index] = normal;
+                    uv[index] = new Vector2(fraction,distance*.50f);
+                    if (i==samples-1 || j==sides) continue;
+                    triangles[triangle++] = index;
+                    triangles[triangle++] = index+1;
+                    triangles[triangle++] = index+ring;
+                    triangles[triangle++] = index+ring;
+                    triangles[triangle++] = index+1;
+                    triangles[triangle++] = index+ring+1;
+                }
+            }
+
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
+            bool alreadySaved = mesh;
+            if (!alreadySaved) mesh = new Mesh { name = "Gomito ventilazione" };
+            mesh.Clear();
+            mesh.vertices = vertices;
+            mesh.normals = normals;
+            mesh.uv = uv;
+            mesh.triangles = triangles;
+            mesh.RecalculateBounds();
+            mesh.RecalculateTangents();
+            if (alreadySaved) EditorUtility.SetDirty(mesh);
+            else AssetDatabase.CreateAsset(mesh,assetPath);
+            AssetDatabase.SaveAssets();
+            return mesh;
+        }
+
+        static void DressControlDesk()
+        {
+            var lobby = GameObject.Find("00 - Sala controllo").transform;
+            if (lobby.Find("Postazione radio")) return;
+            var terminal = lobby.Find("Console centrale");
+            if (!terminal) throw new InvalidOperationException("Console della sala controllo mancante.");
+            var desk = Group(lobby,"Postazione radio");
+            var steel = Load("Acciaio brunito");
+            var metal = Load("Metal");
+            var warning = Load("Ocra di sicurezza");
+            var amber = Load("Amber");
+            var top = terminal.position+Vector3.up*(terminal.localScale.y*.5f);
+            Shape(desk,"Piano console",PrimitiveType.Cube,top+Vector3.up*.034f,new Vector3(1.45f,.075f,.75f),steel);
+            var radio = top+new Vector3(-.25f,.184f,-.062f);
+            Shape(desk,"Ricetrasmettitore",PrimitiveType.Cube,radio,new Vector3(.56f,.23f,.31f),metal);
+            Shape(desk,"Quadrante radio",PrimitiveType.Cube,radio+new Vector3(-.124f,.033f,.159f),
+                new Vector3(.20f,.052f,.017f),amber);
+            Shape(desk,"Manopola",PrimitiveType.Cylinder,radio+new Vector3(.188f,.006f,.169f),
+                new Vector3(.077f,.018f,.077f),warning,new Vector3(90,0,0));
+            for (int i=0;i<4;i++)
+                Shape(desk,"Griglia altoparlante",PrimitiveType.Cube,radio+new Vector3(.040f,-.038f+i*.023f,.159f),
+                    new Vector3(.099f,.008f,.014f),steel);
+            Shape(desk,"Attacco antenna",PrimitiveType.Cylinder,radio+new Vector3(.212f,.121f,-.092f),
+                new Vector3(.046f,.028f,.046f),steel);
+            Shape(desk,"Antenna",PrimitiveType.Cylinder,radio+new Vector3(.212f,.275f,-.092f),
+                new Vector3(.018f,.152f,.018f),steel);
+        }
+
+        public static void RefreshPresentation()
+        {
+            FacilityBuilder.Open();
+            AttachPortalDuct();
+            DressControlDesk();
+            UnifyRoomFinishes(Object.FindAnyObjectByType<FacilityGame>());
+            RemoveWorldLabels();
+            var scene = SceneManager.GetActiveScene();
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (!EditorSceneManager.SaveScene(scene))
+                throw new InvalidOperationException("Salvataggio delle finiture fallito.");
         }
 
         static void FitWorkshop(Transform layout,Material steel)
         {
-            var room=GameObject.Find("Officina di manutenzione").transform;
             var mounts=Group(layout,"Fissaggi officina");
-            foreach (var previous in room.GetComponentsInChildren<TextMesh>())
-                Object.DestroyImmediate(previous.gameObject);
-            MountSign(mounts,"OFFICINA",new Vector3(-2.65f,3.26f,-3.85f),180,1.62f,.32f,steel);
             Shape(mounts,"Architrave passaggio ventilazione",PrimitiveType.Cube,new Vector3(-9.95f,3.25f,-4f),new Vector3(2.26f,.64f,.27f),steel);
-            MountSign(mounts,"VENTILAZIONE",new Vector3(-9.95f,3.15f,-4.135f),0,1.70f,.32f,steel);
 
             for (int i=0;i<5;i++)
                 Shape(mounts,"Profilo fissaggio luce lineare",PrimitiveType.Cube,new Vector3(-12+i*2.35f,3.24f,-8),
@@ -489,37 +591,77 @@ namespace HorrorAudio.Editor
             foreach (float z in new[] {-6.5f,-8.5f})
                 foreach (float x in new[] {-12.68f,-11.92f})
                     Shape(mounts,"Montante posteriore scaffale",PrimitiveType.Cube,new Vector3(x,1.1f,z+.91f),new Vector3(.07f,2.2f,.07f),steel);
-            foreach (float y in new[] {.30f,2.19f})
-            {
-                Shape(mounts,"Traversa griglia ventola",PrimitiveType.Cube,new Vector3(-7.65f,y,.08f),new Vector3(.12f,.10f,1.86f),steel);
-                foreach (float z in new[] {-.79f,.95f})
-                    Shape(mounts,"Staffa griglia ventola",PrimitiveType.Cube,new Vector3(-7.80f,y,z),new Vector3(.35f,.12f,.10f),steel);
-            }
-            foreach (float z in new[] {-.83f,.99f})
-                Shape(mounts,"Montante griglia ventola",PrimitiveType.Cube,new Vector3(-7.68f,1.25f,z),new Vector3(.13f,1.98f,.10f),steel);
         }
 
-        // TextMesh faces local -Z. Put the face against the walkable side of its support.
-        static void MountSign(Transform parent,string content,Vector3 supportFace,float yaw,float width,float height,Material steel)
+        internal static BoxCollider FootstepZone(Transform parent,string name,Vector3 position,Vector3 size)
         {
-            var plate=Group(parent,"Targa "+content);
-            plate.SetPositionAndRotation(supportFace,Quaternion.Euler(0,yaw,0));
-            Shape(plate,"Piastra",PrimitiveType.Cube,supportFace-plate.forward*.015f,
-                new Vector3(width,height,.044f),steel,plate.eulerAngles);
-            foreach (int side in new[] {-1,1})
-                Shape(plate,"Rivetto",PrimitiveType.Cylinder,supportFace+plate.right*(side*(width*.5f-.06f))-plate.forward*.041f,
-                    new Vector3(.037f,.009f,.037f),steel,new Vector3(90,yaw,0));
+            var zone = Group(parent,name);
+            zone.position = position;
+            var bounds = zone.gameObject.AddComponent<BoxCollider>();
+            bounds.size = size;
+            bounds.isTrigger = true;
+            return bounds;
+        }
 
-            var sign=Group(plate,content);
-            sign.localPosition=new Vector3(0,0,-.041f);
-            var text=sign.gameObject.AddComponent<TextMesh>();
-            text.text=content;
-            text.anchor=TextAnchor.MiddleCenter;
-            text.alignment=TextAlignment.Center;
-            text.fontSize=48;
-            text.characterSize=.024f;
-            text.color=new Color(.83f,.88f,.86f);
-            sign.gameObject.AddComponent<WorldText>().fontShader=Shader.Find("HorrorAudio/WorldText");
+        internal static void FitTurbine(Transform rotor,Material steel)
+        {
+            var group = rotor.parent;
+            if (group.Find("Incasso turbina")) return;
+            rotor.SetPositionAndRotation(new Vector3(-7.77f,.85f,.1f),Quaternion.Euler(0,90,0));
+            rotor.localScale = Vector3.one*.57f;
+
+            var housing = Group(group,"Incasso turbina");
+            Shape(housing,"Flangia turbina",PrimitiveType.Cylinder,new Vector3(-7.84f,.85f,.1f),
+                new Vector3(1.13f,.043f,1.13f),steel,TurnAlongX);
+            var dark = FirstRoomBuilder.Mat("Interno turbina",new Color(.045f,.055f,.06f),.18f);
+            Shape(housing,"Vano pale",PrimitiveType.Cylinder,new Vector3(-7.800f,.85f,.1f),
+                new Vector3(1.01f,.009f,1.01f),dark,TurnAlongX);
+            Shape(rotor,"Mozzo turbina",PrimitiveType.Cylinder,rotor.position+Vector3.right*.022f,
+                new Vector3(.26f,.052f,.26f),steel,TurnAlongX);
+        }
+
+        static void UnifyRoomFinishes(FacilityGame game)
+        {
+            var workshop = GameObject.Find("Officina di manutenzione").transform;
+            // Restore the original solid wall next to the ventilation entrance.
+            game.entryGates[0].transform.Find("Parete sinistra").gameObject.SetActive(true);
+            FitTurbine(workshop.Find("Rotore Ventilazione"),Load("Acciaio brunito"));
+
+            var floor = Load("Floor");
+            foreach (var renderer in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include,FindObjectsSortMode.None))
+            {
+                if (!renderer) continue;
+                switch (renderer.name)
+                {
+                    case "Pavimento":
+                    case "Pavimento officina":
+                        renderer.sharedMaterial = floor;
+                        break;
+                    case "Piano grigliato":
+                    case "Passerella area di carico":
+                        renderer.GetComponent<BoxCollider>().isTrigger = true;
+                        var mesh = renderer.GetComponent<MeshFilter>();
+                        Object.DestroyImmediate(renderer);
+                        Object.DestroyImmediate(mesh);
+                        break;
+                    case "Davanzale":
+                    case "Telaio superiore":
+                    case "Montante finestra":
+                    case "Griglia ventola":
+                    case "Traversa griglia ventola":
+                    case "Staffa griglia ventola":
+                    case "Montante griglia ventola":
+                    case "Anello di protezione":
+                    case "Linea di sicurezza":
+                    case "Bordo di sicurezza":
+                    case "Giunto":
+                    case "Giunto lamiera":
+                    case "Listello grigliato":
+                    case "Listello passerella":
+                        Object.DestroyImmediate(renderer.gameObject);
+                        break;
+                }
+            }
         }
     }
 }
