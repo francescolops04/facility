@@ -86,6 +86,10 @@ namespace HorrorAudio.Editor
                     Check(RouteExists(game,new Vector3(-6,0,-8)), "Officina raggiungibile dalla guardiola");
                     Check(RouteExists(game,Approach(game.devices[0]), true), "Ventilazione raggiungibile passando per officina con accesso diretto escluso");
                     Check(RouteExists(game,Approach(game.devices[0])),"Percorso fisico al primo dispositivo libero");
+                    var ventApproach = VentServiceApproach(game);
+                    Check(RouteExists(game,ventApproach),"Nicchia filtro raggiungibile");
+                    Place(game,ventApproach,game.ventHatch.position);
+                    Check(!game.TryServiceVent(),"Lo sportello richiede la turbina in moto");
                     Listen(game);SessionState.SetInt(Key,3);return;
                 }
                 if(stage==3)
@@ -138,6 +142,18 @@ namespace HorrorAudio.Editor
                         turbine.UpdateLoop(3);
                         Check(turbine.ReadLoop(out var fullVolume,out var fullPitch) && fullVolume > highVolume && fullPitch >= .99f,
                             "Turbina a regime: loop stabile");
+                        Check(game.TurbineStarted && game.ActivatedCount == 0 && !game.entryGates[1].Ajar && !game.entryGates[1].IsOpen,
+                            "Avviare la turbina non sblocca le pompe con il filtro ostruito");
+                        Check(d.SourceTransform == game.ventFaultOrigin && game.ventFaultLight.activeSelf,
+                            "Il guasto sposta il segnale alla nicchia e accende la spia ambra");
+                        Check(!game.TryActivate(),"Il quadro non può saltare la riparazione");
+                        Place(game,VentServiceApproach(game),game.ventHatch.position);
+                        Check(game.TryServiceVent() && game.VentHatchOpen && game.ventFilter.gameObject.activeSelf,
+                            "Lo sportello si apre lasciando il filtro nella nicchia");
+                        Check(!game.TryServiceVent(),"Il filtro resta protetto durante l'apertura");
+                        next = EditorApplication.timeSinceStartup + .7f;
+                        SessionState.SetInt(Key,9);
+                        return;
                     }
                     else
                     {
@@ -155,6 +171,16 @@ namespace HorrorAudio.Editor
                         SessionState.SetInt(Key,8);
                         return;
                     }
+                }
+                if (stage == 9)
+                {
+                    Place(game,VentServiceApproach(game),game.ventFilter.position);
+                    Check(game.TryServiceVent() && !game.ventFilter.gameObject.activeSelf,
+                        "Il filtro ostruito si rimuove dalla nicchia aperta");
+                    Check(game.ActivatedCount == 1 && game.entryGates[1].Ajar &&
+                        game.ventClearLight.activeSelf && !game.ventFaultLight.activeSelf,
+                        "Ventilazione ripristinata: spia verde e accesso alle pompe");
+                    Check(!game.TryServiceVent(),"Il filtro non si può rimuovere due volte");
                     CheckActivation(game);
                     return;
                 }
@@ -200,6 +226,8 @@ namespace HorrorAudio.Editor
                     foreach(var instance in instances){instance.getPlaybackState(out var state);Check(state==FMOD.Studio.PLAYBACK_STATE.STOPPED,"Segnale precedente fermato");}
                     if(index<2)
                     {
+                        if (index == 0) Check(Quaternion.Angle(game.ventAirVane.localRotation,Quaternion.Euler(-53,0,0)) < 1f,
+                            "L'aumento del flusso apre l'aletta della griglia");
                         if (index==0 && !game.entryGates[1].IsOpen) { Check(game.entryGates[1].Ajar,"Porta pompe socchiusa"); game.entryGates[1].Open(); next=EditorApplication.timeSinceStartup+3; return; }
                         Check(game.entryGates[index+1].FullyOpen,"Accesso successivo completamente aperto");
                         Check(RouteExists(game,Approach(game.devices[index+1])),"Percorso fisico al sistema successivo libero");
@@ -220,6 +248,9 @@ namespace HorrorAudio.Editor
                 if(stage==6)
                 {
                     Check(game.ActivatedCount==0 && !game.Completed && !game.HasFuse && !game.FuseCabinetOpen && game.spareFuse.gameObject.activeInHierarchy && !game.installedFuse.activeInHierarchy,"Riavvio azzera progressione, fusibile e finale");
+                    Check(!game.TurbineStarted && !game.VentHatchOpen && game.ventFilter.gameObject.activeSelf &&
+                        !game.ventFaultLight.activeSelf && !game.ventClearLight.activeSelf,
+                        "Riavvio ripristina filtro, sportello e spie");
                     Check(!game.PumpPressureReleased && game.DisplayedPumpPressure >= .99f &&
                         Array.TrueForAll(game.exitGuideLights,light => !light.activeSelf),
                         "Riavvio ripristina pressione e spegne le luci di esodo");
@@ -241,6 +272,9 @@ namespace HorrorAudio.Editor
                 SessionState.SetString(Key+"Report",SessionState.GetString(Key+"Report","")+"FAIL "+e+"\n");Finish(false);Debug.LogException(e);
             }
         }
+        internal static Vector3 VentServiceApproach(FacilityGame game) =>
+            game.ventHatch.parent.position + new Vector3(.15f,.05f-game.ventHatch.parent.position.y,-1.2f);
+
         static void UseValve(FacilityGame game,int index)
         {
             var wheel = game.pumpValveWheels[index];

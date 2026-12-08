@@ -19,6 +19,7 @@ namespace HorrorAudio
         public string AudioEvent => string.IsNullOrEmpty(audioEvent) ? EventPath : audioEvent;
         public bool Activated { get; private set; }
         internal float StartProgress { get; set; }
+        internal bool MotorStarted { get; set; }
         public bool AudioReady { get; private set; }
         public string AudioIssue { get; private set; }
         FMOD.Studio.EventInstance instance;

@@ -29,7 +29,7 @@ namespace HorrorAudio
 
             // Priming and rotor speed share the same control. An interrupted attempt
             // spins down before the loop is stopped, so release never cuts the sample.
-            float target = device.Activated ? 1 : device.StartProgress * .8f;
+            float target = device.Activated || device.MotorStarted ? 1 : device.StartProgress * .8f;
             float rate = target < running ? 1.4f : device.StartProgress > 0 ? 1.5f : .45f;
             running = Mathf.MoveTowards(running, target, seconds * rate);
             float speed = running > 0 ? 210 * running : Mathf.Max(0, Mathf.Sin(Time.time * 2)) * 14;

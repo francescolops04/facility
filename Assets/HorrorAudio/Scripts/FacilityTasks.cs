@@ -17,7 +17,7 @@ namespace HorrorAudio
 
         internal bool AdvanceVentilation(bool held, float seconds)
         {
-            if (!held || Screen != ScreenState.Playing || ActivatedCount != 0 || !IsAimingAt(devices[0]))
+            if (!held || Screen != ScreenState.Playing || ActivatedCount != 0 || TurbineStarted || !IsAimingAt(devices[0]))
             {
                 ResetVentilation();
                 return false;
@@ -77,7 +77,10 @@ namespace HorrorAudio
         {
             switch (ActivatedCount)
             {
-                case 0: return "Ventilazione · Tieni premuto E sul quadro per avviare la turbina.";
+                case 0:
+                    if (!TurbineStarted) return "Ventilazione · Tieni premuto E sul quadro per avviare la turbina.";
+                    return VentHatchOpen ? "Ventilazione · Rimuovi il filtro ostruito."
+                        : "Ventilazione · Segui il rumore della condotta e apri lo sportello.";
                 case 1:
                     if (!pumpControls) return "Pompe · Al bivio segui il segnale e trova il quadro attivo.";
                     if (WrongValveFeedback) return "La pressione non scende. Ascolta e prova l’altro ramo.";
@@ -92,6 +95,7 @@ namespace HorrorAudio
 
         string DevicePrompt(DeviceBeacon aimed)
         {
+            if (VentRepairPrompt() is string repair) return repair;
             if (AimedPumpValve() >= 0) return PumpPressureReleased ? "PRESSIONE SCARICATA" : "[ E ]  GIRA LA VALVOLA";
             if (AimingAtFuseCabinet()) return "[ E ]  APRI L’ARMADIETTO";
             if (AimingAtFuse()) return "[ E ]  PRENDI IL FUSIBILE";
@@ -99,7 +103,8 @@ namespace HorrorAudio
             if (!aimed.enabled) return "QUADRO DI RISERVA";
             if (aimed.Activated) return "SISTEMA ATTIVO";
             if (aimed != CurrentDevice) return "RIPRISTINA PRIMA GLI ALTRI SISTEMI";
-            if (ActivatedCount == 0) return "[ TIENI E ]  AVVIA LA TURBINA";
+            if (ActivatedCount == 0) return TurbineStarted ? "TURBINA IN MOTO · FILTRO OSTRUITO"
+                : "[ TIENI E ]  AVVIA LA TURBINA";
             if (ActivatedCount == 2 && spareFuse)
                 return HasFuse ? "[ E ]  INSERISCI IL FUSIBILE" : "MANCA IL FUSIBILE · CERCA NEL DEPOSITO";
             return pumpControls && !PumpPressureReleased ? "SCARICA LA PRESSIONE ALLA VALVOLA" : "[ E ]  RIATTIVA LE POMPE";

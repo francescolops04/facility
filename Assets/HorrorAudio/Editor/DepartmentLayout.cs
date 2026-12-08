@@ -112,7 +112,7 @@ namespace HorrorAudio.Editor
             FacilityBuilder.Open();
             var game = Object.FindAnyObjectByType<FacilityGame>();
             if (!game) throw new InvalidOperationException("Facility non aperta.");
-            if (game.pumpControls && game.exitGuideLights.Length > 0) return;
+            if (game.pumpControls && game.exitGuideLights.Length > 0 && game.ventFilter) return;
             var layout = GameObject.Find("Allestimento reparti").transform;
             BuildRepairs(game, layout, layout.Find("Pompe — collettore e valvole"));
             EditorUtility.SetDirty(game);
@@ -125,10 +125,73 @@ namespace HorrorAudio.Editor
         {
             var green = FirstRoomBuilder.Mat("Verde esodo",new Color(.14f,.62f,.34f),.10f,new Color(.12f,1.30f,.50f));
             var steel = Load("Acciaio brunito");
+            if (!game.ventFilter)
+                BuildVentRepair(game,layout.Find("Ventilazione — turbine e condotte"),steel,green);
             if (!game.pumpControls)
                 BuildPumpControls(game,pumps,steel,Load("Ocra di sicurezza"),Load("Pale"),green,Load("Signal"));
             if (game.exitGuideLights == null || game.exitGuideLights.Length == 0)
                 BuildExitGuides(game,layout,steel,green);
+        }
+
+        static void BuildVentRepair(FacilityGame game, Transform vent, Material steel, Material green)
+        {
+            var service = Group(vent,"Manutenzione condotta");
+            service.position = new Vector3(-10.65f,1.43f,3.20f);
+            var paint = Load("Smalto macchine");
+            var warning = Load("Ocra di sicurezza");
+            var metal = Load("Metal");
+            var amber = Load("Amber");
+            var alongZ = new Vector3(90,0,0);
+            Shape(service,"Diramazione condotta",PrimitiveType.Cylinder,new Vector3(-10.65f,2.96f,2.10f),
+                new Vector3(.56f,1.53f,.56f),paint,alongZ);
+            Shape(service,"Giunto di derivazione",PrimitiveType.Cylinder,new Vector3(-10.65f,2.96f,3.50f),
+                new Vector3(.70f,.095f,.70f),steel,alongZ);
+            Shape(service,"Discesa filtro",PrimitiveType.Cylinder,new Vector3(-10.65f,2.44f,3.52f),
+                new Vector3(.53f,.62f,.53f),paint);
+            Shape(service,"Collare filtro",PrimitiveType.Cylinder,new Vector3(-10.65f,1.89f,3.52f),
+                new Vector3(.65f,.095f,.65f),steel);
+
+            PanelPart(service,"Fondo nicchia",PrimitiveType.Cube,new Vector3(0,0,.60f),new Vector3(.92f,.93f,.14f),metal);
+            foreach (int side in new[] {-1,1})
+                PanelPart(service,"Guida sportello",PrimitiveType.Cube,new Vector3(.45f*side,.42f,0),new Vector3(.085f,1.58f,.24f),steel);
+            PanelPart(service,"Base nicchia",PrimitiveType.Cube,new Vector3(0,-.36f,.25f),new Vector3(.91f,.12f,.62f),steel);
+            PanelPart(service,"Tetto nicchia",PrimitiveType.Cube,new Vector3(0,.40f,.32f),new Vector3(.91f,.14f,.57f),steel);
+            foreach (int side in new[] {-1,1})
+                PanelPart(service,"Fianco nicchia",PrimitiveType.Cube,new Vector3(.44f*side,.02f,.30f),new Vector3(.11f,.86f,.63f),paint);
+
+            var hatch = Group(service,"Sportello scorrevole filtro");
+            Shape(hatch,"Sportello",PrimitiveType.Cube,hatch.position,new Vector3(.84f,.72f,.075f),steel,collider:true);
+            PanelPart(hatch,"Maniglia",PrimitiveType.Cube,new Vector3(0,-.15f,-.062f),new Vector3(.36f,.077f,.09f),warning);
+            var filter = Group(service,"Filtro ostruito");
+            filter.localPosition = new Vector3(0,0,.21f);
+            Shape(filter,"Cartuccia",PrimitiveType.Cube,filter.position,new Vector3(.68f,.53f,.22f),metal,collider:true);
+            for (int ridge = 0; ridge < 7; ridge++)
+                PanelPart(filter,"Piega filtro",PrimitiveType.Cube,new Vector3(-.25f+ridge*.083f,0,-.122f),
+                    new Vector3(.028f,.40f,.046f),warning,new Vector3(0,12,0));
+
+            var outlet = Group(service,"Griglia indicatrice");
+            outlet.position = new Vector3(-9.74f,1.59f,3.78f);
+            PanelPart(outlet,"Cornice griglia",PrimitiveType.Cube,Vector3.zero,new Vector3(.65f,.50f,.15f),steel);
+            var vane = Group(outlet,"Aletta di flusso");
+            vane.localPosition = new Vector3(0,.135f,-.12f);
+            PanelPart(vane,"Deflettore",PrimitiveType.Cube,new Vector3(0,-.128f,0),new Vector3(.53f,.27f,.048f),paint);
+            PanelPart(vane,"Bordo riflettente",PrimitiveType.Cube,new Vector3(0,-.235f,-.034f),new Vector3(.48f,.026f,.018f),warning);
+            MountSign(service,"FILTRO ARIA",new Vector3(-9.72f,2.25f,3.85f),0,1.03f,.25f,steel);
+
+            var signal = Group(service,"Origine guasto filtro");
+            signal.localPosition = new Vector3(0,.35f,-.15f);
+            var fault = Group(outlet,"Spia guasto");
+            PanelPart(fault,"Diffusore ambra",PrimitiveType.Cube,new Vector3(0,-.172f,-.104f),new Vector3(.26f,.052f,.05f),amber);
+            fault.gameObject.SetActive(false);
+            var clear = Group(outlet,"Spia aria libera");
+            PanelPart(clear,"Diffusore verde",PrimitiveType.Cube,new Vector3(0,-.172f,-.104f),new Vector3(.26f,.052f,.05f),green);
+            clear.gameObject.SetActive(false);
+            game.ventHatch = hatch;
+            game.ventFilter = filter;
+            game.ventFaultOrigin = signal;
+            game.ventAirVane = vane;
+            game.ventFaultLight = fault.gameObject;
+            game.ventClearLight = clear.gameObject;
         }
 
         static void BuildPumpControls(FacilityGame game, Transform pumps, Material steel, Material amber,

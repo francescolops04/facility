@@ -133,9 +133,23 @@ namespace HorrorAudio
         {
             if(Screen!=ScreenState.Playing || Completed || CurrentDevice==null || AimedDevice()!=CurrentDevice)
             {if(recorder)recorder.Mark("interazione_errata");return false;}
-            if (ActivatedCount == 0 && primeTime < PrimeDuration) return false;
+            if (ActivatedCount == 0)
+            {
+                if (TurbineStarted || primeTime < PrimeDuration) return false;
+                if (ventFilter)
+                {
+                    StartVentMotor();
+                    return true;
+                }
+            }
             if (ActivatedCount == 1 && pumpControls && !PumpPressureReleased) return false;
             if (ActivatedCount == 2 && spareFuse && !HasFuse) return false;
+            RestoreCurrentDevice();
+            return true;
+        }
+
+        void RestoreCurrentDevice()
+        {
             if (ActivatedCount == 2 && installedFuse) installedFuse.SetActive(true);
             if(recorder)recorder.Mark("ripristino");
             CurrentDevice.Activate();ActivatedCount++;
@@ -146,7 +160,6 @@ namespace HorrorAudio
                 CurrentDevice.BeginSignal();
             }
             else PowerExit();
-            return true;
         }
         void Update()
         {
@@ -162,14 +175,15 @@ namespace HorrorAudio
             }
             if(Screen!=ScreenState.Playing)return;
             if(PumpStudy.Active){study.Tick();return;}
+            UpdateVentRepair();
             UpdatePumpControls();
             UpdateFuseCabinet();
             if (ActivatedCount == devices.Length) UpdateExitGuides();
-            atVentControl = ActivatedCount == 0 && Cursor.lockState == CursorLockMode.Locked && IsAimingAt(devices[0]);
+            atVentControl = ActivatedCount == 0 && !TurbineStarted && Cursor.lockState == CursorLockMode.Locked && IsAimingAt(devices[0]);
             if (AdvanceVentilation(atVentControl && keys != null && keys.eKey.isPressed, Time.deltaTime)) return;
             if(!Completed && !atVentControl && keys!=null && keys.eKey.wasPressedThisFrame && Cursor.lockState==CursorLockMode.Locked)
             {
-                if(!AtPumpDoor()) { if (!TryTurnPumpValve() && !TryOpenFuseCabinet() && !TryTakeFuse()) TryActivate(); }
+                if(!AtPumpDoor()) { if (!TryServiceVent() && !TryTurnPumpValve() && !TryOpenFuseCabinet() && !TryTakeFuse()) TryActivate(); }
                 else if(entryGates[1].Ajar){entryGates[1].Open();if(recorder)recorder.Mark("porta_aperta");}
                 else {entryGates[1].Crack();if(recorder)recorder.Mark("porta_socchiusa");}
             }

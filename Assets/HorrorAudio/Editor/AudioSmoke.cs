@@ -124,7 +124,16 @@ namespace HorrorAudio.Editor
                     var instance=Instance(d.AudioEvent);instance.getParameterByName("Occlusion",out float value,out float final);
                     Check(final>.95f,"FMOD riceve Occlusion=1 per filtro e attenuazione");
                     Place(game,d.transform.TransformPoint(new Vector3(0,.05f,-1.65f)),d.transform.position+Vector3.up*1.1f);
-                    Check(game.AdvanceVentilation(true,2),"Riattivazione con feedback sonoro");
+                    Check(game.AdvanceVentilation(true,2),"Avvio della turbina");
+                    Place(game,FacilitySmoke.VentServiceApproach(game),game.ventHatch.position);
+                    Check(game.TryServiceVent(),"Apertura dello sportello del filtro");
+                    Wait(9,.65);
+                    return;
+                }
+                if (stage == 9)
+                {
+                    Place(game,FacilitySmoke.VentServiceApproach(game),game.ventFilter.position);
+                    Check(game.TryServiceVent(),"Riattivazione con feedback sonoro dopo la rimozione del filtro");
                     FMODUnity.RuntimeManager.StudioSystem.flushCommands();
                     FMODUnity.RuntimeManager.StudioSystem.getEvent("event:/gate-open",out var gate);gate.getInstanceCount(out int gateCount);
                     FMODUnity.RuntimeManager.StudioSystem.getEvent("event:/power-on",out var activation);activation.getInstanceCount(out int activationCount);
