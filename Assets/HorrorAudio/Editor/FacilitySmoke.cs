@@ -164,6 +164,8 @@ namespace HorrorAudio.Editor
                     Check(!game.TryActivate() && game.ActivatedCount==0,"Dispositivo fuori sequenza non attivabile");
                     Check(RouteExists(game,new Vector3(-6f,0,-8.5f)), "Officina raggiungibile dalla guardiola");
                     CheckWorkshopRoutes(game);
+                    if (GameObject.Find(FacilityLabyrinthLayout.RootName))
+                        CheckVentilationLabyrinth(game);
                     Check(RouteExists(game,Approach(game.devices[0]), true), "Ventilazione raggiungibile passando per officina con accesso diretto escluso");
                     Check(RouteExists(game,Approach(game.devices[0])),"Percorso fisico al primo dispositivo libero");
                     var ventApproach = VentServiceApproach(game);
@@ -313,6 +315,8 @@ namespace HorrorAudio.Editor
                         Check(game.entryGates[index+1].FullyOpen,"Accesso successivo completamente aperto");
                         Check(RouteExists(game,Approach(game.devices[index+1])),"Percorso fisico al sistema successivo libero");
                         Check(!game.exitGate.IsOpen,"Uscita resta bloccata prima del terzo sistema");
+                        if (index == 1 && GameObject.Find(FacilityLabyrinthLayout.RootName))
+                            CheckGeneratorLabyrinth(game);
                         index++;ListenFromApproach(game);return;
                     }
                     Check(game.exitGate.FullyOpen && RouteExists(game,new Vector3(0,.05f,-7)),"Uscita aperta e raggiungibile dopo tre attivazioni");
@@ -405,6 +409,29 @@ namespace HorrorAudio.Editor
                 !soundscape.UsesGrateSurface(alcove), "La passerella usa il timbro della griglia e la nicchia quello della lamiera");
         }
 
+        static void CheckVentilationLabyrinth(FacilityGame game)
+        {
+            var gallery = RouteDistance(game,new Vector3(-12.5f,0,3f),false,new Vector3(-12.5f,0,0),
+                p => p.x <= -12.4f && p.z > -1.2f && p.z < 3.85f);
+            Check(gallery >= 10f,FormattableString.Invariant($"Galleria di ispezione collegata da entrambi i varchi ({gallery:F1} m)"));
+            var entry = new Vector3(-4.5f,0,0);
+            var controller = RouteDistance(game,Approach(game.devices[0]),false,entry,
+                p => p.x < -4.15f && p.z > -3.85f && p.z < 3.85f);
+            Check(controller >= 11f,FormattableString.Invariant($"Il quadro della turbina richiede le svolte interne ({controller:F1} m)"));
+        }
+
+        static void CheckGeneratorLabyrinth(FacilityGame game)
+        {
+            var from = new Vector3(4.5f,0,0);
+            var to = Approach(game.devices[2]);
+            bool InsideGenerator(Vector3 p) => p.x > 4.1f && p.z > -3.85f && p.z < 3.85f;
+            float approach = RouteDistance(game,to,false,from,InsideGenerator);
+            Check(approach >= 8f,FormattableString.Invariant($"Le celle impongono un percorso fino al generatore ({approach:F1} m)"));
+            float easternAisle = RouteDistance(game,new Vector3(12.5f,0,2.9f),false,from,
+                p => InsideGenerator(p) && (p.x < 10.4f || p.z > .65f));
+            Check(easternAisle >= 10f,"La corsia a est si raggiunge dal giro a nord dei ricambi");
+        }
+
         // Flood-fill a physical clearance grid using actual scene colliders and floor support.
         // This catches sealed doorways or disconnected rooms that a teleport-only test would miss.
         static bool RouteExists(FacilityGame game,Vector3 target,bool excludeDirect=false,Vector3? origin=null) =>
@@ -425,7 +452,7 @@ namespace HorrorAudio.Editor
                 var (p,steps)=queue.Dequeue();if(p==end)return steps*.5f;
                 foreach(var dir in directions)
                 {
-                    var n=p+dir;if(n.x < -27 || n.x > 27 || n.y < -24 || n.y > 27 || !seen.Add(n))continue;
+                    var n=p+dir;if(n.x < -37 || n.x > 27 || n.y < -24 || n.y > 27 || !seen.Add(n))continue;
                     var pos=new Vector3(n.x*.5f,0,n.y*.5f);
                     if (allowed != null && !allowed(pos)) continue;
                     if(excludeDirect && Mathf.Abs(pos.x+4)<.51f && Mathf.Abs(pos.z)<4)continue;
