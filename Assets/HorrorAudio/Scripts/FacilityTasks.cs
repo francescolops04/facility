@@ -89,12 +89,13 @@ namespace HorrorAudio
                 case 2: return HasFuse ? "Generatore · Porta il fusibile al generatore e inseriscilo con E."
                     : FuseCabinetOpen || !fuseCabinetDoor ? "Generatore · Recupera il fusibile nel deposito ricambi."
                     : "Generatore · Segui il segnale ovattato nel deposito ricambi.";
-                default: return "Raggiungi l’uscita verde.";
+                default: return ExitObjective();
             }
         }
 
         string DevicePrompt(DeviceBeacon aimed)
         {
+            if (ExitRoutePrompt() is string route) return route;
             if (VentRepairPrompt() is string repair) return repair;
             if (AimedPumpValve() >= 0) return PumpPressureReleased ? "PRESSIONE SCARICATA" : "[ E ]  GIRA LA VALVOLA";
             if (AimingAtFuseCabinet()) return "[ E ]  APRI L’ARMADIETTO";

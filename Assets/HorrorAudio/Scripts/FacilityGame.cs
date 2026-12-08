@@ -160,7 +160,7 @@ namespace HorrorAudio
                 if (ActivatedCount == 2) CurrentDevice.SignalOriginOverride = fuseSignalOrigin;
                 CurrentDevice.BeginSignal();
             }
-            else PowerExit();
+            else if (!HasExitChoice) PowerExit();
         }
         void Update()
         {
@@ -179,16 +179,16 @@ namespace HorrorAudio
             UpdateVentRepair();
             UpdatePumpControls();
             UpdateFuseCabinet();
-            if (ActivatedCount == devices.Length) UpdateExitGuides();
+            if (exitGate.IsOpen) UpdateExitGuides();
             atVentControl = ActivatedCount == 0 && !TurbineStarted && Cursor.lockState == CursorLockMode.Locked && IsAimingAt(devices[0]);
             if (AdvanceVentilation(atVentControl && keys != null && keys.eKey.isPressed, Time.deltaTime)) return;
             if(!Completed && !atVentControl && keys!=null && keys.eKey.wasPressedThisFrame && Cursor.lockState==CursorLockMode.Locked)
             {
-                if(!AtPumpDoor()) { if (!TryServiceVent() && !TryTurnPumpValve() && !TryOpenFuseCabinet() && !TryTakeFuse()) TryActivate(); }
+                if(!AtPumpDoor()) { if (!TryServiceVent() && !TryTurnPumpValve() && !TryOpenFuseCabinet() && !TryTakeFuse() && !TrySelectExitRoute()) TryActivate(); }
                 else if(entryGates[1].Ajar){entryGates[1].Open();if(recorder)recorder.Mark("porta_aperta");}
                 else {entryGates[1].Crack();if(recorder)recorder.Mark("porta_socchiusa");}
             }
-            if(!Completed && ActivatedCount==devices.Length && exitGate.FullyOpen && player.transform.position.z< -6.2f && Mathf.Abs(player.transform.position.x)<1.25f)
+            if (!Completed && ReachedExit())
             {
                 if(recorder)recorder.End("fine");
                 Completed=true;elapsed=Time.time-startedAt;SetScreen(ScreenState.Complete);

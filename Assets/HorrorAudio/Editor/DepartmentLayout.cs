@@ -112,7 +112,7 @@ namespace HorrorAudio.Editor
             FacilityBuilder.Open();
             var game = Object.FindAnyObjectByType<FacilityGame>();
             if (!game) throw new InvalidOperationException("Facility non aperta.");
-            if (game.pumpControls && game.exitGuideLights.Length > 0 && game.ventFilter) return;
+            if (game.pumpControls && game.exitGuideLights.Length > 0 && game.ventFilter && game.serviceEntry) return;
             var layout = GameObject.Find("Allestimento reparti").transform;
             BuildRepairs(game, layout, layout.Find("Pompe — collettore e valvole"));
             EditorUtility.SetDirty(game);
@@ -131,6 +131,114 @@ namespace HorrorAudio.Editor
                 BuildPumpControls(game,pumps,steel,Load("Ocra di sicurezza"),Load("Pale"),green,Load("Signal"));
             if (game.exitGuideLights == null || game.exitGuideLights.Length == 0)
                 BuildExitGuides(game,layout,steel,green);
+            if (!game.serviceEntry)
+                BuildExitRoutes(game,steel,green);
+        }
+
+        internal static readonly Rect[] ServiceRooms =
+        {
+            Rect.MinMaxRect(5.2f,-5.5f,7.6f,-4f),
+            Rect.MinMaxRect(1.4f,-7.9f,7.6f,-5.5f)
+        };
+
+        static void BuildExitRoutes(FacilityGame game, Material steel, Material green)
+        {
+            var route = new GameObject("Passaggio di servizio").transform;
+            var concrete = Load("Concrete");
+            var deck = Load("Lamiera officina");
+            var amber = Load("Amber");
+            var warning = Load("Ocra di sicurezza");
+            var metal = Load("Metal");
+
+            var generator = GameObject.Find("03 - Generatore").transform;
+            var exit = GameObject.Find("04 - Uscita").transform;
+            generator.Find("Est sud").gameObject.SetActive(false);
+            exit.Find("Corridoio est").gameObject.SetActive(false);
+
+            foreach (var room in ServiceRooms)
+            {
+                var size = new Vector3(room.width+.04f,.3f,room.height+.04f);
+                Shape(route,"Pavimento",PrimitiveType.Cube,new Vector3(room.center.x,-.15f,room.center.y),size,deck,collider:true);
+                size.y = .20f;
+                Shape(route,"Soffitto",PrimitiveType.Cube,new Vector3(room.center.x,3.65f,room.center.y),size,concrete,collider:true);
+            }
+
+            WallAlongX("Parete generatore ovest",4f,5.2f,-4f);
+            WallAlongX("Parete generatore est",7.6f,13f,-4f);
+            WallAlongZ("Parete corridoio verso sala",1.4f,-5.5f,-4f);
+            WallAlongZ("Parete corridoio verso uscita",1.4f,-10f,-7.9f);
+            WallAlongX("Parete servizio sud",1.4f,7.6f,-7.9f);
+            WallAlongX("Parete servizio nord",1.4f,5.2f,-5.5f);
+            WallAlongZ("Parete servizio est",7.6f,-7.9f,-4f);
+            WallAlongZ("Parete rientro",5.2f,-5.5f,-4f);
+
+            game.serviceEntry = ServiceGate("Accesso servizio",new Vector3(6.4f,0,-4),180);
+            game.serviceJunction = ServiceGate("Raccordo uscita",new Vector3(1.4f,0,-6.7f),-90);
+            MountSign(route,"PASSAGGIO DI SERVIZIO",new Vector3(6.4f,3.34f,-3.825f),180,2.14f,.29f,steel);
+            MountSign(route,"USCITA",new Vector3(0,2.28f,-9.85f),180,1.30f,.29f,steel);
+            MountSign(route,"ALIMENTAZIONE USCITA",new Vector3(10.73f,2.36f,-3.85f),180,2.05f,.28f,steel);
+
+            game.mainRouteSwitch = RouteSwitch("USCITA ILLUMINATA",9.80f,green,out game.mainRouteIndicator);
+            game.serviceRouteSwitch = RouteSwitch("PASSAGGIO DI SERVIZIO",11.65f,amber,out game.serviceRouteIndicator);
+
+            foreach (var at in new[]
+            {
+                new Vector3(6.4f,3.50f,-4.88f),new Vector3(6.4f,3.50f,-6.68f),
+                new Vector3(4.10f,3.50f,-6.68f),new Vector3(2.15f,3.50f,-6.68f)
+            })
+            {
+                Shape(route,"Custodia emergenza",PrimitiveType.Cube,at,new Vector3(.70f,.13f,.24f),steel);
+                Shape(route,"Diffusore ambra",PrimitiveType.Cube,at+Vector3.down*.068f,new Vector3(.55f,.041f,.12f),amber);
+                var light = FirstRoomBuilder.Lamp("Luce di emergenza",at+Vector3.down*.50f,new Color(1f,.59f,.27f),.63f,3.65f,route);
+                light.shadows = LightShadows.None;
+            }
+
+            for (float x=2.05f;x<6.45f;x+=.60f)
+                Shape(route,"Linea di camminamento",PrimitiveType.Cube,new Vector3(x,.012f,-6.69f),new Vector3(.29f,.015f,.075f),warning);
+            for (float z=-6.1f;z>-7.0f;z-=.50f)
+                Shape(route,"Linea di camminamento",PrimitiveType.Cube,new Vector3(6.42f,.012f,z),new Vector3(.075f,.015f,.28f),warning);
+
+            void WallAlongX(string name,float left,float right,float z) =>
+                Shape(route,name,PrimitiveType.Cube,new Vector3((left+right)*.5f,1.8f,z),
+                    new Vector3(right-left+.06f,3.6f,.30f),concrete,collider:true);
+
+            void WallAlongZ(string name,float x,float south,float north) =>
+                Shape(route,name,PrimitiveType.Cube,new Vector3(x,1.8f,(south+north)*.5f),
+                    new Vector3(.30f,3.6f,north-south+.06f),concrete,collider:true);
+
+            PowerGate ServiceGate(string name,Vector3 position,float yaw)
+            {
+                var root = Group(route,name);
+                root.SetPositionAndRotation(position,Quaternion.Euler(0,yaw,0));
+                PanelPart(root,"Architrave",PrimitiveType.Cube,new Vector3(0,3.35f,0),new Vector3(2.45f,.50f,.35f),steel,collider:true);
+                Shape(root,"Serranda",PrimitiveType.Cube,root.TransformPoint(new Vector3(0,1.55f,0)),
+                    new Vector3(2.46f,3.14f,.26f),metal,root.eulerAngles,collider:true);
+                var gate = root.gameObject.AddComponent<PowerGate>();
+                gate.panel = root.Find("Serranda");
+                gate.openingAudio = "event:/gate-open";
+                GeometrySeals.FitGate(gate);
+                for (int i=0;i<5;i++)
+                {
+                    Shape(root,"Profilo serranda",PrimitiveType.Cube,root.TransformPoint(new Vector3(0,.50f+i*.55f,-.142f)),
+                        new Vector3(2.20f,.052f,.055f),steel,root.eulerAngles);
+                    root.GetChild(root.childCount-1).SetParent(gate.panel,true);
+                }
+                return gate;
+            }
+
+            Transform RouteSwitch(string title,float x,Material indicatorMaterial,out GameObject indicator)
+            {
+                var panel = Group(route,"Interruttore "+title);
+                panel.SetPositionAndRotation(new Vector3(x,1.47f,-3.76f),Quaternion.Euler(0,180,0));
+                PanelPart(panel,"Cassetta",PrimitiveType.Cube,Vector3.zero,new Vector3(.96f,.55f,.19f),steel,collider:true);
+                PanelPart(panel,"Leva",PrimitiveType.Cube,new Vector3(0,-.015f,-.145f),new Vector3(.13f,.24f,.11f),warning,collider:true);
+                MountSign(panel,title,new Vector3(x,1.98f,-3.85f),180,1.68f,.27f,steel);
+                var light = Group(panel,"Linea alimentata");
+                PanelPart(light,"Spia",PrimitiveType.Cube,new Vector3(.28f,.12f,-.105f),new Vector3(.12f,.064f,.025f),indicatorMaterial);
+                light.gameObject.SetActive(false);
+                indicator = light.gameObject;
+                return panel;
+            }
         }
 
         static void BuildVentRepair(FacilityGame game, Transform vent, Material steel, Material green)
@@ -246,10 +354,10 @@ namespace HorrorAudio.Editor
         }
 
         static void PanelPart(Transform parent,string name,PrimitiveType type,Vector3 position,Vector3 size,
-            Material material,Vector3 rotation=default)
+            Material material,Vector3 rotation=default,bool collider=false)
         {
             Shape(parent,name,type,parent.TransformPoint(position),size,material,
-                (parent.rotation*Quaternion.Euler(rotation)).eulerAngles);
+                (parent.rotation*Quaternion.Euler(rotation)).eulerAngles,collider);
         }
 
         static void BuildExitGuides(FacilityGame game, Transform layout, Material steel, Material green)

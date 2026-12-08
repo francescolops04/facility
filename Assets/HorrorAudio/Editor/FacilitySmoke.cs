@@ -14,6 +14,7 @@ namespace HorrorAudio.Editor
         static int index;
         static FMOD.DSP meter;
         static float peak;
+        static bool verifyService;
         static FMOD.DSP checkpointGuide,checkpointAir,checkpointPower;
         static float checkpointSignalRms,checkpointBedRms;
         static double checkpointSettled;
@@ -39,6 +40,12 @@ namespace HorrorAudio.Editor
         static Vector3 Approach(DeviceBeacon device){return device.transform.TransformPoint(new Vector3(0,.05f,-1.65f));}
         static void ListenFromApproach(FacilityGame game)
         {
+            if (verifyService)
+            {
+                Listen(game);
+                SessionState.SetInt(Key,3);
+                return;
+            }
             var device = game.devices[index];
             Vector3 position;
             switch (index)
@@ -107,7 +114,7 @@ namespace HorrorAudio.Editor
                     game.TestMode=true;
                     game.Choose(false);
                     game.DismissControls();
-                    deadline=EditorApplication.timeSinceStartup+120;index=0;
+                    deadline=EditorApplication.timeSinceStartup+120;index=0;verifyService=false;
                     FMODUnity.RuntimeManager.CoreSystem.getMasterChannelGroup(out var group);group.getDSP(0,out meter);meter.setMeteringEnabled(false,true);
                     next=EditorApplication.timeSinceStartup+1;SessionState.SetInt(Key,2);return;
                 }
@@ -137,6 +144,9 @@ namespace HorrorAudio.Editor
                     Check(game.entryGates[0].FullyOpen && !game.entryGates[1].IsOpen && !game.entryGates[2].IsOpen && !game.exitGate.IsOpen,"Accessi iniziali corretti");
                     Check(!RouteExists(game,Approach(game.devices[1])) && !RouteExists(game,Approach(game.devices[2])),"I reparti bloccati non sono raggiungibili");
                     Check(!RouteExists(game,new Vector3(0,.05f,-7)),"Uscita fisicamente bloccata");
+                    Check(game.SelectedExitRoute == FacilityGame.ExitRoute.None && !game.serviceEntry.IsOpen &&
+                        !game.serviceJunction.IsOpen && !RouteExists(game,new Vector3(6.5f,.05f,-6.5f)),
+                        "Passaggio di servizio fisicamente bloccato all’inizio");
                     Place(game,Approach(game.devices[1]),game.devices[1].transform.position+Vector3.up*1.1f);
                     Check(!game.TryActivate() && game.ActivatedCount==0,"Dispositivo fuori sequenza non attivabile");
                     Check(RouteExists(game,new Vector3(-6,0,-8)), "Officina raggiungibile dalla guardiola");
@@ -270,9 +280,20 @@ namespace HorrorAudio.Editor
                     Place(game,Approach(d),d.transform.position+Vector3.up*1.1f);
                     Check(game.TryActivate(), "Attivazione generatore");
                     Check(game.installedFuse.activeInHierarchy, "Fusibile visibile nel quadro");
-                    Check(game.exitGuideLights.Length == 3 && game.exitGuideLights[0].activeSelf &&
-                        !game.exitGuideLights[1].activeSelf && !game.exitGuideLights[2].activeSelf,
-                        "Il generatore accende la prima luce di esodo e avvia la sequenza");
+                    Check(!game.exitGate.IsOpen && !game.serviceEntry.IsOpen && !game.serviceJunction.IsOpen &&
+                        !RouteExists(game,new Vector3(0,.05f,-8.8f)), "Generatore attivo: nessuna uscita prima della scelta");
+                    Check(!game.TrySelectExitRoute(),"La scelta richiede di mirare a un interruttore");
+                    var selected = verifyService ? game.serviceRouteSwitch : game.mainRouteSwitch;
+                    var other = verifyService ? game.mainRouteSwitch : game.serviceRouteSwitch;
+                    AimAtExitSwitch(game,selected);
+                    Check(game.TrySelectExitRoute() && game.SelectedExitRoute ==
+                        (verifyService ? FacilityGame.ExitRoute.Service : FacilityGame.ExitRoute.Main),
+                        "L’interruttore seleziona il percorso atteso");
+                    AimAtExitSwitch(game,other);
+                    Check(!game.TrySelectExitRoute(),"La corrente non può alimentare entrambi i percorsi");
+                    if (!verifyService)
+                        Check(game.exitGuideLights[0].activeSelf && !game.exitGuideLights[1].activeSelf &&
+                            !game.exitGuideLights[2].activeSelf,"Il percorso principale accende le luci in sequenza");
                     CheckActivation(game);
                     return;
                 }
@@ -290,10 +311,31 @@ namespace HorrorAudio.Editor
                         Check(!game.exitGate.IsOpen,"Uscita resta bloccata prima del terzo sistema");
                         index++;ListenFromApproach(game);return;
                     }
-                    Check(game.exitGate.FullyOpen && RouteExists(game,new Vector3(0,.05f,-7)),"Uscita aperta e raggiungibile dopo tre attivazioni");
-                    Check(Array.TrueForAll(game.exitGuideLights,light => light.activeSelf),"Tutte le luci di esodo si accendono");
-                    Check(!game.Completed,"Tre attivazioni da sole non completano la partita");
-                    Place(game,new Vector3(0,.05f,-7),new Vector3(0,1.6f,-9));next=EditorApplication.timeSinceStartup+.5;SessionState.SetInt(Key,5);return;
+                    if (verifyService)
+                    {
+                        Check(game.serviceEntry.FullyOpen && game.serviceJunction.FullyOpen && !game.exitGate.IsOpen &&
+                            game.serviceRouteIndicator.activeSelf && !game.mainRouteIndicator.activeSelf,
+                            "Servizio: si aprono le due serrande di servizio e resta chiuso l’ingresso principale");
+                        Check(RouteExists(game,new Vector3(6.5f,.05f,-6.5f)), "La scorciatoia è percorribile");
+                        Check(Array.TrueForAll(game.exitGuideLights,light => !light.activeSelf),"Nel percorso di servizio restano spente le luci verdi");
+                    }
+                    else
+                    {
+                        Check(game.exitGate.FullyOpen && !game.serviceEntry.IsOpen && !game.serviceJunction.IsOpen &&
+                            game.mainRouteIndicator.activeSelf && !game.serviceRouteIndicator.activeSelf,
+                            "Principale: si apre l’uscita illuminata e resta chiuso il passaggio di servizio");
+                        Check(!RouteExists(game,new Vector3(6.5f,.05f,-6.5f)), "Il percorso principale non apre la scorciatoia");
+                        Check(Array.TrueForAll(game.exitGuideLights,light => light.activeSelf),"Tutte le luci di esodo si accendono");
+                    }
+                    Check(RouteExists(game,new Vector3(0,.05f,-8.8f)), "Il percorso aperto raggiunge l’uscita");
+                    Place(game,new Vector3(0,.05f,-7.5f),new Vector3(0,1.6f,-9));
+                    next=EditorApplication.timeSinceStartup+.4;SessionState.SetInt(Key,11);return;
+                }
+                if (stage == 11)
+                {
+                    Check(!game.Completed,"Il raccordo non conclude la partita prima del fondo del corridoio");
+                    Place(game,new Vector3(0,.05f,-8.8f),new Vector3(0,1.6f,-9.6f));
+                    next=EditorApplication.timeSinceStartup+.4;SessionState.SetInt(Key,5);return;
                 }
                 if(stage==5)
                 {
@@ -320,7 +362,13 @@ namespace HorrorAudio.Editor
                         }
                     }
                     Check(game.devices[0].SignalActive && !game.devices[1].SignalActive && !game.devices[2].SignalActive,"Riavvio ripristina solo il primo segnale");
-                    Check(game.entryGates[0].FullyOpen && !game.entryGates[1].IsOpen && !game.exitGate.IsOpen,"Riavvio ripristina accessi e uscita");Finish(true);
+                    Check(game.entryGates[0].FullyOpen && !game.entryGates[1].IsOpen && !game.exitGate.IsOpen &&
+                        !game.serviceEntry.IsOpen && !game.serviceJunction.IsOpen && !game.mainRouteIndicator.activeSelf &&
+                        !game.serviceRouteIndicator.activeSelf && game.SelectedExitRoute == FacilityGame.ExitRoute.None,
+                        "Riavvio ripristina entrambi i percorsi e azzera la scelta");
+                    if (verifyService) { Finish(true); return; }
+                    verifyService=true;index=0;deadline=EditorApplication.timeSinceStartup+120;
+                    next=EditorApplication.timeSinceStartup+.4;SessionState.SetInt(Key,2);return;
                 }
             }
             catch(Exception e)
@@ -338,6 +386,14 @@ namespace HorrorAudio.Editor
             Check(RouteExists(game,position),"Valvola raggiungibile nel ramo " + index);
             Place(game,position,wheel.position);
             Check(game.TryTurnPumpValve(),"Interazione con la valvola del ramo " + index);
+        }
+
+        static void AimAtExitSwitch(FacilityGame game,Transform panel)
+        {
+            var approach = panel.position - panel.forward*.92f;
+            approach.y = .05f;
+            Check(RouteExists(game,approach),"Interruttore raggiungibile " + panel.name);
+            Place(game,approach,panel.position);
         }
 
         static void CheckActivation(FacilityGame game)

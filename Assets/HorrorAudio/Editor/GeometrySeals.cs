@@ -32,7 +32,8 @@ namespace HorrorAudio.Editor
             return n.Contains("parete") || n.Contains("nord") || n.Contains("ovest") || n.StartsWith("est ") ||
                 n.Contains("corridoio") || n.Contains("pilastro") || n.Contains("architrave");
         }
-        static bool Inside(Vector2 p,float inset=0)=>Rooms.Any(r=>p.x>r.xMin+inset && p.x<r.xMax-inset && p.y>r.yMin+inset && p.y<r.yMax-inset);
+        static Rect[] activeRooms = Rooms;
+        static bool Inside(Vector2 p,float inset=0)=>activeRooms.Any(r=>p.x>r.xMin+inset && p.x<r.xMax-inset && p.y>r.yMin+inset && p.y<r.yMax-inset);
         static bool Cast(Vector3 from,Vector3 direction,float distance,Func<Collider,bool> accept)
             =>Physics.RaycastAll(from,direction,distance,~0,QueryTriggerInteraction.Ignore).Any(h=>accept(h.collider));
         static void Missing(Audit result,string kind,Vector3 p)
@@ -51,6 +52,7 @@ namespace HorrorAudio.Editor
         public static Audit Inspect(string label)
         {
             if(EditorApplication.isPlaying)throw new InvalidOperationException("Fermare Play prima dell’ispezione statica");
+            activeRooms = GameObject.Find("Passaggio di servizio") ? Rooms.Concat(DepartmentLayout.ServiceRooms).ToArray() : Rooms;
             Directory.CreateDirectory(Folder);Physics.SyncTransforms();var result=new Audit();
             foreach(var gate in Gates())
             {
@@ -63,7 +65,7 @@ namespace HorrorAudio.Editor
                     {result.doorHoles++;Missing(result,"Porta "+gate.name,at);}
                 }
             }
-            foreach(var room in Rooms)
+            foreach(var room in activeRooms)
             {
                 var corners=new[]{new Vector2(room.xMin,room.yMin),new Vector2(room.xMax,room.yMin),new Vector2(room.xMax,room.yMax),new Vector2(room.xMin,room.yMax)};
                 var normals=new[]{Vector2.down,Vector2.right,Vector2.up,Vector2.left};
