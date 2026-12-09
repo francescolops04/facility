@@ -65,6 +65,8 @@ namespace HorrorAudio
         {
             Screen=state;
             if (state != ScreenState.Playing) ResetVentilation();
+            if (state == ScreenState.Failed || state == ScreenState.Complete)
+                FacilitySoundscape.Current?.StopFinaleAudio();
             bool playing=state==ScreenState.Playing;
             Time.timeScale=playing?1:0;
             bool canMove = playing && !(PumpStudy.Active && study != null && study.Finished);

@@ -15,7 +15,7 @@ namespace HorrorAudio
         internal const float BlackoutExposure = -1.6f;
         VolumeProfile blackoutLook;
 
-        void StartBlackout()
+        void StartBlackout(bool playBlackoutCue)
         {
             if (!emergencyLighting || Blackout) return;
             Blackout = true;
@@ -34,6 +34,7 @@ namespace HorrorAudio
             volume.priority = 60f;
             view.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             if (exitPresence) exitPresence.Arm();
+            FacilitySoundscape.Current?.BeginFinaleAudio(playBlackoutCue);
         }
 
         void DisposeBlackout()
@@ -67,7 +68,7 @@ namespace HorrorAudio
             PumpPressureReleased = true;
             var generator = devices[2].transform;
             player.Respawn(generator.TransformPoint(new Vector3(0,.05f,-1.65f)),generator.rotation);
-            PowerExit();
+            PowerExit(false);
         }
     }
 }

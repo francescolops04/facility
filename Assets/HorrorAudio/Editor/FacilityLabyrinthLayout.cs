@@ -38,6 +38,7 @@ namespace HorrorAudio.Editor
             DepartmentLayout.AttachPortalDuct();
             BuildTransformerRoom(game,layout,concrete,steel,amber);
             BuildLoading(game,layout,concrete,deck,steel,amber,warning);
+            DepartmentLayout.ApplyFloorFinishes();
             DepartmentLayout.RemoveWorldLabels();
 
             var scene = layout.gameObject.scene;
@@ -208,7 +209,7 @@ namespace HorrorAudio.Editor
         static void RoomSurfaces(Transform parent,Rect room,Material concrete)
         {
             Box("Pavimento",new Vector3(room.center.x,-.15f,room.center.y),
-                new Vector3(room.width+.04f,.30f,room.height+.04f),Load("Floor"),parent);
+                new Vector3(room.width,.30f,room.height),Load("Floor"),parent);
             Box("Soffitto",new Vector3(room.center.x,3.65f,room.center.y),
                 new Vector3(room.width+.04f,.20f,room.height+.04f),concrete,parent);
         }

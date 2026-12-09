@@ -158,6 +158,8 @@ namespace HorrorAudio.Editor
                 {
                     Check(game.ActivatedCount==0 && !game.Completed,"Inizio con zero sistemi attivi");
                     Check(game.CurrentObjective()=="Find the ventilation control.","Obiettivo iniziale in inglese");
+                    Check(!FacilitySoundscape.Current.FinaleMusicPlaying && !FacilitySoundscape.Current.BlackoutCuePlaying,
+                        "Audio del finale inattivo all’avvio");
                     Place(game,Approach(game.devices[0]),game.devices[0].transform.position+Vector3.up*1.1f);
                     Check(game.InteractionHint()=="Hold E to start the turbine.","Comando inglese accanto al mirino");
                     Check(GameObject.Find("Postazione radio"),"Il blocco del disimpegno è una postazione radio");
@@ -320,6 +322,8 @@ namespace HorrorAudio.Editor
                         Array.TrueForAll(game.emergencyLighting.GetComponentsInChildren<Light>(), light => light.intensity <= .7f) &&
                         game.exitPresence.Active,"Blackout effettivo con soli segnalatori deboli e presenza attiva");
                     Check(game.CurrentObjective()=="Follow the emergency lights to the exit.","Obiettivo del finale nel blackout");
+                    Check(FacilitySoundscape.Current.BlackoutCuePlaying && FacilitySoundscape.Current.FinaleMusicPlaying &&
+                        FacilitySoundscape.Current.FinaleMusicLevel<.01f,"Stacco elettrico al blackout e ingresso graduale della musica");
                     CheckActivation(game);
                     return;
                 }
@@ -341,6 +345,10 @@ namespace HorrorAudio.Editor
                     }
                     Check(game.exitGate.FullyOpen && RouteExists(game,game.finalExitZone.bounds.center),
                         "Uscita finale raggiungibile dopo tre attivazioni");
+                    var audio=FacilitySoundscape.Current;
+                    Check(audio.FinaleMusicPlaying && audio.FinaleMusicLevel>.05f &&
+                        audio.FinaleMusicLevel<=FacilitySoundscape.FinaleMusicVolume,
+                        "Sottofondo in loop a volume contenuto durante la fuga");
                     CheckLoadingAlternatives(game);
                     Check(Array.TrueForAll(game.exitGuideLights,light => light.activeSelf),"Tutte le luci di esodo si accendono");
                     Check(!game.Completed,"Tre attivazioni da sole non completano la partita");
@@ -357,6 +365,7 @@ namespace HorrorAudio.Editor
                 {
                     Check(game.Completed && game.Screen == FacilityGame.ScreenState.Complete,
                         "Attraversamento uscita apre la schermata finale");
+                    Check(!FacilitySoundscape.Current.FinaleMusicPlaying,"Il sottofondo si ferma all’uscita");
                     game.Restart();next=EditorApplication.timeSinceStartup+2;SessionState.SetInt(Key,6);return;
                 }
                 if(stage==6)
@@ -388,6 +397,9 @@ namespace HorrorAudio.Editor
                 {
                     Check(game.Screen == FacilityGame.ScreenState.Playing && game.exitPresence.ReactionWindow,
                         "Il primo rumore avvisa e lascia tempo per reagire");
+                    Check(FacilitySoundscape.Current.FinaleMusicPlaying &&
+                        FacilitySoundscape.Current.FinaleMusicLevel<FacilitySoundscape.FinaleMusicVolume*.65f,
+                        "Il sottofondo lascia spazio agli avvisi sonori della presenza");
                     Place(game,new Vector3(0,.05f,-7),new Vector3(0,1.6f,-9));
                     next=EditorApplication.timeSinceStartup+5.4;SessionState.SetInt(Key,18);return;
                 }
@@ -402,6 +414,7 @@ namespace HorrorAudio.Editor
                 {
                     Check(game.Screen == FacilityGame.ScreenState.Failed && !game.Completed,
                         "La presenza segue il rumore e fa perdere quando raggiunge il giocatore");
+                    Check(!FacilitySoundscape.Current.FinaleMusicPlaying,"Il sottofondo si ferma alla sconfitta");
                     game.RetryExit();
                     next=EditorApplication.timeSinceStartup+1.9;SessionState.SetInt(Key,14);return;
                 }
@@ -412,6 +425,8 @@ namespace HorrorAudio.Editor
                         Vector3.Distance(game.player.transform.position,Approach(game.devices[2])) < .08f &&
                         !game.ventFilter.gameObject.activeSelf && game.installedFuse.activeSelf && !game.player.Crouching,
                         "Riprova riparte dal generatore con riparazioni già completate e blackout attivo");
+                    Check(FacilitySoundscape.Current.FinaleMusicPlaying && !FacilitySoundscape.Current.BlackoutCuePlaying,
+                        "Il tentativo riprende la musica senza ripetere lo stacco elettrico");
                     var exitPoint = game.finalExitZone.bounds.center;
                     exitPoint.y = .05f;
                     Check(RouteExists(game,exitPoint),"Il percorso resta aperto dopo il tentativo");
@@ -490,21 +505,54 @@ namespace HorrorAudio.Editor
             Check(rotor.transform.localScale.x < .6f && flange.min.y > block.min.y &&
                 flange.max.y < block.max.y && flange.min.x < block.max.x &&
                 !GameObject.Find("Griglia ventola"),"Ventola compatta integrata nel basamento");
-            var floor = AssetDatabase.LoadAssetAtPath<Material>("Assets/HorrorAudio/Materials/Floor.mat");
-            int roomFloors = 0;
+            const string materials="Assets/HorrorAudio/Materials/";
+            var concrete = AssetDatabase.LoadAssetAtPath<Material>(materials+"Floor.mat");
+            var plate = AssetDatabase.LoadAssetAtPath<Material>(materials+"Lamiera officina.mat");
+            var grate = AssetDatabase.LoadAssetAtPath<Material>(materials+"Griglia pavimento.mat");
+            var floors = new List<Bounds>();
             foreach (var renderer in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
             {
                 if (renderer.name != "Pavimento" && renderer.name != "Pavimento officina") continue;
-                Check(renderer.sharedMaterial == floor,"Cemento uniforme in "+renderer.transform.parent.name);
-                roomFloors++;
+                string room = renderer.transform.parent.name;
+                Material expected = room=="02 - Pompe" ? grate :
+                    room=="Officina di manutenzione" || room=="Area di carico" ? plate : concrete;
+                Check(expected && renderer.sharedMaterial==expected,"Superficie corretta in "+room);
+                floors.Add(renderer.bounds);
             }
-            Check(roomFloors == 9 && !GameObject.Find("Linea di sicurezza") && !GameObject.Find("Giunto") &&
+            Check(floors.Count==9 && !GameObject.Find("Linea di sicurezza") && !GameObject.Find("Giunto") &&
                 !GameObject.Find("Listello grigliato") && !GameObject.Find("Listello passerella"),
-                "Pavimenti uniformi in tutte le stanze senza strisce o listelli");
+                "Nessuna striscia o listello decorativo sui pavimenti");
+            for (int i=0;i<floors.Count;i++)
+                for (int j=i+1;j<floors.Count;j++)
+                {
+                    var first=floors[i];
+                    var second=floors[j];
+                    float width=Mathf.Min(first.max.x,second.max.x)-Mathf.Max(first.min.x,second.min.x);
+                    float depth=Mathf.Min(first.max.z,second.max.z)-Mathf.Max(first.min.z,second.min.z);
+                    if (width>.001f && depth>.001f)
+                        throw new Exception("Due pavimenti si sovrappongono alle soglie.");
+                }
+            Check(true,"Soglie dei pavimenti senza superfici sovrapposte");
+
+            var cabinet = GameObject.Find("Armadio convertitori").GetComponent<BoxCollider>().bounds;
+            var separator = GameObject.Find("Separatore filtri").GetComponent<BoxCollider>().bounds;
+            Check(cabinet.max.x < separator.min.x,"Armadio e separatore distanziati in officina");
             var soundscape = FacilitySoundscape.Current;
-            Check(soundscape.workshopGrate.isTrigger && soundscape.loadingGrate.isTrigger &&
-                !soundscape.workshopGrate.GetComponent<Renderer>() && !soundscape.loadingGrate.GetComponent<Renderer>(),
-                "Zone sonore conservate sotto il pavimento uniforme");
+            CheckGrating(soundscape.workshopGrate);
+            CheckGrating(soundscape.loadingGrate);
+            Check(soundscape.SurfaceAt(new Vector3(0,0,0))==FacilitySoundscape.FootstepSurface.Concrete &&
+                soundscape.SurfaceAt(new Vector3(0,0,8))==FacilitySoundscape.FootstepSurface.Grate &&
+                soundscape.SurfaceAt(new Vector3(-6,0,-8))==FacilitySoundscape.FootstepSurface.Plate,
+                "Timbro dei passi coerente con cemento, griglia e lamiera");
+
+            void CheckGrating(BoxCollider zone)
+            {
+                var finish=zone.transform.Find("Griglia a filo pavimento");
+                Check(zone.isTrigger && finish && finish.GetComponent<MeshRenderer>().sharedMaterial==grate &&
+                    !finish.GetComponent<Collider>() &&
+                    soundscape.SurfaceAt(zone.bounds.center)==FacilitySoundscape.FootstepSurface.Grate,
+                    "Passerella visibile e timbro grigliato nella stessa zona");
+            }
         }
 
         static void CheckWorkshopRoutes(FacilityGame game)

@@ -32,16 +32,35 @@ namespace HorrorAudio.Editor
 #if UNITY_EDITOR_OSX
             // Bundled third-party FMOD plugins can retain signatures invalidated
             // by Unity's copy step. Sign the local build, then verify all nested code.
-            Sign("--force --deep --sign -", options.locationPathName);
-            Sign("--verify --deep --strict", options.locationPathName);
+            SignBuild(options.locationPathName);
 #endif
         }
 #if UNITY_EDITOR_OSX
-        static void Sign(string arguments, string app)
+        static void SignBuild(string app)
         {
-            var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/codesign")
+            // A Documents folder managed by Finder can put FinderInfo on newly built bundles.
+            // Sign a clean copy outside that folder, then copy its signed contents back.
+            string directory = Path.Combine(Path.GetTempPath(), "facility-sign-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
             {
-                Arguments = arguments + " \"" + Path.GetFullPath(app).Replace("\"", "\\\"") + "\"",
+                string stagedApp = Path.Combine(directory, Path.GetFileName(app));
+                RunMacTool("/usr/bin/ditto", "--norsrc", "--noextattr", app, stagedApp);
+                RunMacTool("/usr/bin/codesign", "--force", "--deep", "--sign", "-", stagedApp);
+                RunMacTool("/usr/bin/codesign", "--verify", "--deep", "--strict", stagedApp);
+                RunMacTool("/usr/bin/ditto", "--norsrc", "--noextattr", stagedApp, app);
+            }
+            finally
+            {
+                Directory.Delete(directory,true);
+            }
+        }
+
+        static void RunMacTool(string executable,params string[] arguments)
+        {
+            var start = new System.Diagnostics.ProcessStartInfo(executable)
+            {
+                Arguments = string.Join(" ",Array.ConvertAll(arguments,Quote)),
                 UseShellExecute = false,
                 RedirectStandardError = true,
                 CreateNoWindow = true
@@ -50,9 +69,11 @@ namespace HorrorAudio.Editor
             {
                 string error = process.StandardError.ReadToEnd();
                 process.WaitForExit();
-                if (process.ExitCode != 0) throw new InvalidOperationException("Firma app Mac: " + error);
+                if (process.ExitCode != 0)
+                    throw new InvalidOperationException(Path.GetFileName(executable) + ": " + error);
             }
         }
+        static string Quote(string value) => "\"" + value.Replace("\"","\\\"") + "\"";
 #endif
     }
 }

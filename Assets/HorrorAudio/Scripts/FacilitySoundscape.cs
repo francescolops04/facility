@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 
 namespace HorrorAudio
@@ -21,6 +22,14 @@ namespace HorrorAudio
         readonly List<FMOD.Studio.EventInstance> oneShots=new List<FMOD.Studio.EventInstance>();
         readonly FMOD.Sound[] treads = new FMOD.Sound[2];
         FMOD.Sound pipeSample;
+        FMOD.Sound blackoutSample, finaleMusic;
+        FMOD.Channel blackoutVoice, finaleVoice;
+        float finaleMusicAt, finaleMusicLevel, electricBed=1f;
+        internal const float FinaleMusicVolume = .15f;
+        internal bool BlackoutCuePlaying => IsPlaying(blackoutVoice);
+        internal bool FinaleMusicPlaying => IsPlaying(finaleVoice);
+        internal float FinaleMusicLevel => finaleMusicLevel;
+        internal enum FootstepSurface { Concrete, Plate, Grate }
         FMOD.Channel pipeVoice;
         float nextPipeHit = -1;
         internal static Vector3 PipePosition(int section) => new Vector3(3.65f, 2.9f, 6 + section * 1.5f);
@@ -106,12 +115,23 @@ namespace HorrorAudio
             float rate = Time.deltaTime * 1.4f;
             airGuideLevel=Mathf.MoveTowards(airGuideLevel,guide ? Mathf.Lerp(.84f,.58f,distance) : 1f,rate);
             powerGuideLevel=Mathf.MoveTowards(powerGuideLevel,guide ? Mathf.Lerp(.80f,.53f,distance) : 1f,rate);
-            air.setVolume(duck*airGuideLevel);power.setVolume(duck*powerGuideLevel);
+            electricBed=Mathf.MoveTowards(electricBed,game.Blackout ? .24f : 1f,Time.deltaTime*6f);
+            air.setVolume(duck*airGuideLevel);
+            power.setVolume(duck*powerGuideLevel*electricBed);
+            UpdateFinaleMusic();
         }
         internal bool UsesGrateSurface(Vector3 position)
         {
             return OnSurface(workshopGrate,position) || OnSurface(loadingGrate,position) ||
                 (position.z > 4 && Mathf.Abs(position.x) < 4);
+        }
+
+        internal FootstepSurface SurfaceAt(Vector3 position)
+        {
+            if (UsesGrateSurface(position)) return FootstepSurface.Grate;
+            bool metalRoom = (position.x < -1.4f && position.z < -4) ||
+                (position.z < -10 && position.x > -1.4f);
+            return metalRoom ? FootstepSurface.Plate : FootstepSurface.Concrete;
         }
 
         static bool OnSurface(BoxCollider surface,Vector3 position)
@@ -126,18 +146,20 @@ namespace HorrorAudio
             int selected=steps.Next();
             float guideTrim=GuideIsActive ? .84f : 1f;
             var pos = player.transform.position;
-            bool plate = (pos.x < -1.4f && pos.z < -4) || (pos.z < -10 && pos.x > -1.4f);
-            bool grate = UsesGrateSurface(pos);
+            var surface = SurfaceAt(pos);
+            bool grate = surface == FootstepSurface.Grate;
             guideTrim *= player.FootstepVolume;
             if (!PumpStudy.Active && game.exitPresence)
                 game.exitPresence.HearStep(pos,grate);
-            if (!PumpStudy.Active && (plate || grate))
+            if (!PumpStudy.Active && surface != FootstepSurface.Concrete)
             {
                 int kind = grate ? 1 : 0;
                 try
                 {
                     if (!treads[kind].hasHandle())
-                        Check(FMODUnity.RuntimeManager.CoreSystem.createSound(System.IO.Path.Combine(Application.streamingAssetsPath, plate ? "tread-plate.wav" : "tread-grid.wav"), FMOD.MODE._2D, out treads[kind]));
+                        Check(FMODUnity.RuntimeManager.CoreSystem.createSound(
+                            Path.Combine(Application.streamingAssetsPath,grate ? "tread-grid.wav" : "tread-plate.wav"),
+                            FMOD.MODE._2D,out treads[kind]));
                     Check(FMODUnity.RuntimeManager.CoreSystem.playSound(treads[kind], default, true, out var layer));
                     Check(layer.setVolume((player.Running ? .34f : .22f)*guideTrim));
                     Check(layer.setPaused(false));
@@ -148,6 +170,56 @@ namespace HorrorAudio
             if(ok){FootstepsPlayed++;LastFootstepIndex=selected;}
             return ok;
         }
+        internal void BeginFinaleAudio(bool playBlackoutCue)
+        {
+            try
+            {
+                var core=FMODUnity.RuntimeManager.CoreSystem;
+                if (playBlackoutCue)
+                {
+                    var path=Path.Combine(Application.streamingAssetsPath,"blackout-switch.wav");
+                    Check(core.createSound(path,FMOD.MODE._2D,out blackoutSample));
+                    Check(core.playSound(blackoutSample,default,true,out blackoutVoice));
+                    Check(blackoutVoice.setVolume(.30f));
+                    Check(blackoutVoice.setPaused(false));
+                }
+
+                var score=Path.Combine(Application.streamingAssetsPath,"finale-drone.wav");
+                Check(core.createStream(score,FMOD.MODE._2D|FMOD.MODE.LOOP_NORMAL,out finaleMusic));
+                Check(core.playSound(finaleMusic,default,true,out finaleVoice));
+                Check(finaleVoice.setVolume(0));
+                Check(finaleVoice.setPaused(false));
+                finaleMusicAt=Time.time+(playBlackoutCue ? .65f : .25f);
+            }
+            catch (Exception error)
+            {
+                StopFinaleAudio();
+                Report(error);
+            }
+        }
+
+        void UpdateFinaleMusic()
+        {
+            if (!finaleVoice.hasHandle() || game.Screen!=FacilityGame.ScreenState.Playing) return;
+            float target=0;
+            if (Time.time>=finaleMusicAt)
+                target=game.exitPresence && game.exitPresence.Investigating ? FinaleMusicVolume*.45f : FinaleMusicVolume;
+            finaleMusicLevel=Mathf.MoveTowards(finaleMusicLevel,target,Time.deltaTime*(target<finaleMusicLevel ? .14f : .055f));
+            finaleVoice.setVolume(finaleMusicLevel);
+        }
+
+        internal void StopFinaleAudio()
+        {
+            if (blackoutVoice.hasHandle()) blackoutVoice.stop();
+            if (finaleVoice.hasHandle()) finaleVoice.stop();
+            blackoutVoice.clearHandle();
+            finaleVoice.clearHandle();
+            finaleMusicLevel=0;
+        }
+
+        static bool IsPlaying(FMOD.Channel voice) =>
+            voice.hasHandle() && voice.isPlaying(out bool playing)==FMOD.RESULT.OK && playing;
+
         public bool PlayGate(Vector3 position,string path="event:/gate-open"){return Play(path,position,.85f,UnityEngine.Random.Range(.98f,1.02f),true);}
         public void Activation(Vector3 position)
         {
@@ -173,6 +245,9 @@ namespace HorrorAudio
         }
         void OnDestroy()
         {
+            StopFinaleAudio();
+            if (blackoutSample.hasHandle()) blackoutSample.release();
+            if (finaleMusic.hasHandle()) finaleMusic.release();
             foreach (var tread in treads) if (tread.hasHandle()) tread.release();
             if (pipeVoice.hasHandle()) pipeVoice.stop();
             if (pipeSample.hasHandle()) pipeSample.release();

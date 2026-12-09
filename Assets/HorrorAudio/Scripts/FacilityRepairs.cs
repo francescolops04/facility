@@ -68,11 +68,11 @@ namespace HorrorAudio
             }
         }
 
-        void PowerExit()
+        void PowerExit(bool playBlackoutCue=true)
         {
             exitPowerAt = Time.time;
             exitGate.Open();
-            StartBlackout();
+            StartBlackout(playBlackoutCue);
             UpdateExitGuides();
         }
 

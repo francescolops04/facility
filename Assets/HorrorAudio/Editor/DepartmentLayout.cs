@@ -152,9 +152,9 @@ namespace HorrorAudio.Editor
             Shape(routes,"Compressore",PrimitiveType.Cube,new Vector3(-7.94f,1.12f,-6.92f),
                 new Vector3(1.56f,2.24f,1.64f),paint,collider:true);
             Shape(routes,"Armadio convertitori",PrimitiveType.Cube,new Vector3(-6.73f,1.30f,-6.92f),
-                new Vector3(.90f,2.60f,1.64f),steel,collider:true);
+                new Vector3(.86f,2.60f,1.64f),steel,collider:true);
             Shape(routes,"Separatore filtri",PrimitiveType.Cube,new Vector3(-5.57f,1.02f,-6.92f),
-                new Vector3(1.48f,2.04f,1.64f),paint,collider:true);
+                new Vector3(1.44f,2.04f,1.64f),paint,collider:true);
 
             foreach (float x in new[] {-8.26f,-7.61f,-5.91f,-5.28f})
             {
@@ -627,16 +627,11 @@ namespace HorrorAudio.Editor
             game.entryGates[0].transform.Find("Parete sinistra").gameObject.SetActive(true);
             FitTurbine(workshop.Find("Rotore Ventilazione"),Load("Acciaio brunito"));
 
-            var floor = Load("Floor");
             foreach (var renderer in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include,FindObjectsSortMode.None))
             {
                 if (!renderer) continue;
                 switch (renderer.name)
                 {
-                    case "Pavimento":
-                    case "Pavimento officina":
-                        renderer.sharedMaterial = floor;
-                        break;
                     case "Piano grigliato":
                     case "Passerella area di carico":
                         renderer.GetComponent<BoxCollider>().isTrigger = true;
@@ -662,6 +657,70 @@ namespace HorrorAudio.Editor
                         break;
                 }
             }
+            ApplyFloorFinishes();
+        }
+
+        internal static void ApplyFloorFinishes()
+        {
+            var grate = FirstRoomBuilder.Mat("Griglia pavimento", new Color(.57f,.62f,.65f), .23f);
+            grate.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(Materials+"Foto/Grate.png");
+            grate.mainTextureScale = new Vector2(6,4);
+            grate.SetFloat("_Metallic",.12f);
+            grate.SetFloat("_Smoothness",.08f);
+            grate.SetFloat("_SpecularHighlights",0);
+            grate.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            EditorUtility.SetDirty(grate);
+            var plate = Load("Lamiera officina");
+            var workshop = GameObject.Find("Officina di manutenzione").transform;
+            workshop.Find("Pavimento officina").GetComponent<MeshRenderer>().sharedMaterial = plate;
+            GameObject.Find("02 - Pompe").transform.Find("Pavimento").GetComponent<MeshRenderer>().sharedMaterial = grate;
+
+            // Match adjacent slabs exactly so their top faces do not compete at thresholds.
+            var transformer = GameObject.Find("Sala trasformatori");
+            if (transformer) FitFloor(transformer.transform.Find("Pavimento"),FacilityLabyrinthLayout.TransformerRoom);
+            var loading = GameObject.Find("Area di carico");
+            if (loading)
+            {
+                foreach (Transform child in loading.transform)
+                {
+                    if (child.name!="Pavimento") continue;
+                    child.GetComponent<MeshRenderer>().sharedMaterial = plate;
+                    FitFloor(child,child.position.z < -20.6f ? FacilityLabyrinthLayout.ExitLanding : FacilityLabyrinthLayout.LoadingRoom);
+                }
+            }
+
+            var routes = GameObject.Find("Percorsi officina").transform;
+            var cabinet = routes.Find("Armadio convertitori");
+            var separator = routes.Find("Separatore filtri");
+            var size = cabinet.localScale;
+            cabinet.localScale = new Vector3(.86f,size.y,size.z);
+            size = separator.localScale;
+            separator.localScale = new Vector3(1.44f,size.y,size.z);
+
+            var soundscape = Object.FindAnyObjectByType<FacilitySoundscape>();
+            Physics.SyncTransforms();
+            AddGrateFinish(soundscape.workshopGrate,grate);
+            AddGrateFinish(soundscape.loadingGrate,grate);
+            AssetDatabase.SaveAssets();
+        }
+
+        static void FitFloor(Transform slab,Rect bounds)
+        {
+            slab.position = new Vector3(bounds.center.x,slab.position.y,bounds.center.y);
+            slab.localScale = new Vector3(bounds.width,slab.localScale.y,bounds.height);
+        }
+
+        static void AddGrateFinish(BoxCollider zone,Material material)
+        {
+            if (!zone || zone.transform.Find("Griglia a filo pavimento")) return;
+            var bounds = zone.bounds;
+            var surface = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            surface.name = "Griglia a filo pavimento";
+            Object.DestroyImmediate(surface.GetComponent<Collider>());
+            surface.transform.SetPositionAndRotation(new Vector3(bounds.center.x,.002f,bounds.center.z),Quaternion.Euler(90,0,0));
+            surface.transform.localScale = new Vector3(bounds.size.x,bounds.size.z,1);
+            surface.transform.SetParent(zone.transform,true);
+            surface.GetComponent<MeshRenderer>().sharedMaterial = material;
         }
     }
 }
