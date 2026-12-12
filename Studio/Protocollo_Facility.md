@@ -1,6 +1,6 @@
 # Studio di ascolto nella sala pompe
 
-Build di riferimento per il primo pilota: **Facility 0.9.5**.
+Build delle sessioni analizzate nella relazione: **Facility 0.9.6**. Il primo collaudo del protocollo usava la 0.9.5.
 
 ## Domanda e disegno
 
@@ -19,7 +19,7 @@ I due quadri hanno lo stesso aspetto. L'emettitore inattivo è silenzioso, il pa
 ## Procedura per il pilota
 
 1. Fare una prova completa tra autori sui due Mac, quindi un pilota con **3–4 persone nuove**. Per la raccolta supervisionata privilegiare una postazione e le stesse cuffie. Se si usano entrambi i Mac, distribuire gli ordini e registrare quale postazione è stata usata. Prima della prova controllare i canali L/R, usare cuffie stereo, disattivare la spazializzazione di sistema e fissare un volume confortevole. Annotare modello di cuffie e versione della build a parte.
-2. Dal menu aprire **Listening study** e inserire l'ordine assegnato. Per il pilota usare **Start practice and save locally**. L’invio sarà disponibile dopo l’aggiornamento e la verifica del raccoglitore. La pratica presenta il compito senza annotarlo tra le otto prove.
+2. Dal menu aprire **Listening study** e inserire l'ordine assegnato. Per il pilota usare **Start practice and save locally**. Per una sessione di raccolta autorizzata, usare **Share and start practice** quando il raccoglitore è disponibile. La pratica presenta il compito senza annotarlo tra le otto prove.
 3. Istruzione comune: «Segui il segnale della pompa e premi E rivolto verso il quadro che lo emette». La prova termina con l'interazione corretta o a 90 secondi di gioco attivo. Dopo ciascuna prova si registrano udibilità della guida e altri suoni percepiti. Il questionario finale riguarda l’intera sessione. L’organizzatore legge la stessa istruzione, resta fuori dal campo visivo mentre si gioca ed evita suggerimenti su lato, colpo e renderer. Fare provare la campagna soltanto dopo le ricerche controllate.
 4. Verificare che gli indizi visivi prima del bivio siano equivalenti, che la guida si senta in entrambi i renderer e che il colpo avvenga prima della svolta nelle prove in cui si intende produrlo. Controllare avanzamento, ritiro e riavvio a rete assente. Una sessione completa produce otto traiettorie, otto risposte d'ascolto e un questionario.
 5. Congelare build e procedura dopo il pilota. Fissare prima del reclutamento numerosità e criterio di arresto. Per uno studio confermativo, dimensionare sui punti percentuali che sarebbe utile distinguere e sulla variabilità tra persone; con un campione piccolo, dichiarare il carattere esplorativo.

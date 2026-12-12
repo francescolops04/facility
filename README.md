@@ -1,9 +1,45 @@
 # Facility
 
-Facility è un'esperienza horror in Unity in cui ci si orienta ascoltando i segnali dell'impianto. La campagna usa FMOD e Meta XR. La modalità **Listening study** propone un confronto controllato tra audio binaurale e panning stereo nella sala pompe.
+Facility is a first-person horror game developed for the Procedural and Spatial Sound course at the University of Milan. Players follow sound cues to restore an industrial plant and reach the exit. The project combines Unity gameplay with FMOD events and Meta XR binaural rendering.
 
-- [Build Mac e pacchetto di analisi](https://github.com/francescolops04/facility/releases/tag/v0.9.5-studio)
-- [Protocollo, ipotesi e procedura](Studio/Protocollo_Facility.md)
-- [Raccolta e ricezione dei log](Studio/Raccolta_partite.md)
+## Authors
 
-Per aprire il progetto usare Unity **6000.6.7f1** e la scena `Assets/HorrorAudio/Scenes/Facility.unity`. Per il pilota dalla build Mac scegliere **Listening study**, inserire l'ordine assegnato dall'organizzatore e scegliere **Start practice and save locally**.
+Tahir Agalliu and Francesco Lops, Department of Computer Science, University of Milan.
+
+- Francesco Lops developed the environment, level layout and progression, gameplay sequences, and audio mix refinements.
+- Tahir Agalliu developed the spatial audio integration for the turbine and fuse cabinet, the listening study, and the recording and analysis tools.
+- Both authors developed the game concept and integrated spatial audio into the gameplay.
+
+## Run Facility
+
+Use stereo headphones. Extract the entire distribution archive before launching the game. On macOS, open the application bundle. On Windows, keep the executable alongside the accompanying Unity data directory and libraries.
+
+Choose **Play** for the campaign. Move with **WASD**, look with the mouse, and use **E** to interact. Choose **Play without sharing** to play without sending gameplay records.
+
+## Listening study
+
+The pump-room task compares Meta XR binaural rendering with stereo panning. Each participant completes one practice round followed by eight recorded trials, covering combinations of renderer, target side, and a competing pipe sound. First-choice accuracy is the primary outcome. The pilot also records navigation behavior and listening responses.
+
+Choose **Listening study** and enter an order from 1 to 8. **Start practice and save locally** writes study records to the application's persistent data folder under `ProvePompa`. **Share and start practice** allows optional upload to the project receiver when available. Choose sharing only for a session organised for data collection. The repository does not contain individual participant records.
+
+- [Study design, procedure, and analysis](Studio/Protocollo_Facility.md)
+- [Local records and optional upload](Studio/Raccolta_partite.md)
+
+## Open the source project
+
+1. Open the repository root in Unity **6000.6.7f1**.
+2. Open `Assets/HorrorAudio/Scenes/Facility.unity` and enter Play mode.
+3. For audio authoring, open the FMOD Studio project under `FMODProject/horror-audio/`. The Unity project includes the built banks in `Assets/StreamingAssets/`.
+
+## Build the desktop applications
+
+- **macOS:** use **Horror Audio → Crea app per Mac**. The application is written to `Builds/HorrorAudio.app`. The build command applies an ad hoc local signature. Distribution through Gatekeeper without a manual approval requires Developer ID signing and Apple notarization.
+- **Windows x64:** install the Windows Build Support (Mono) module for the same Unity editor version. Download and extract [Meta XR Audio SDK for FMOD 85.0](https://developers.meta.com/vr/downloads/package/meta-xr-audio-sdk-fmod/). Set `FACILITY_META_FMOD_SDK` to the extracted SDK root and run Unity in batch mode with `-buildTarget Win64 -executeMethod HorrorAudio.Editor.BuildWindows.Create -quit`. Distribute the complete `Builds/Facility-Windows/` directory, which includes the plugin and its notices.
+
+The Unity verification entry point is `HorrorAudio.Editor.VerifyFacility.Run`. It exercises the listening task, campaign progression, and audio before building the macOS player. Run the analysis checks from the repository root with:
+
+```sh
+python3 -m unittest discover -s Studio/tests
+```
+
+The version evaluated in the paper is **0.9.6**, commit `5956539cdcea`.
