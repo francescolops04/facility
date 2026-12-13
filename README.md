@@ -12,9 +12,12 @@ Tahir Agalliu and Francesco Lops, Department of Computer Science, University of 
 
 ## Run Facility
 
-Use stereo headphones. Extract the entire distribution archive before launching the game. On macOS, open the application bundle. On Windows, keep the executable alongside the accompanying Unity data directory and libraries.
+Download the platform archive from the [Facility 0.9.6 release](https://github.com/francescolops04/facility/releases/tag/v0.9.6).
 
-Choose **Play** for the campaign. Move with **WASD**, look with the mouse, and use **E** to interact. Choose **Play without sharing** to play without sending gameplay records.
+- **Windows x64:** extract the complete ZIP and open `Facility.exe`. Keep the Unity data directory and bundled libraries alongside the executable.
+- **macOS 12 or later (Apple Silicon):** extract the ZIP and open `Facility.app`. macOS may require approval on first launch because the application uses an ad hoc signature.
+
+Use stereo headphones. Choose **Play** for the campaign. Move with **WASD**, look with the mouse, and use **E** to interact. Choose **Play without sharing** to play without sending gameplay records.
 
 ## Listening study
 
@@ -35,6 +38,12 @@ Choose **Listening study** and enter an order from 1 to 8. **Start practice and 
 
 - **macOS:** use **Horror Audio → Crea app per Mac**. The application is written to `Builds/HorrorAudio.app`. The build command applies an ad hoc local signature. Distribution through Gatekeeper without a manual approval requires Developer ID signing and Apple notarization.
 - **Windows x64:** install the Windows Build Support (Mono) module for the same Unity editor version. Download and extract [Meta XR Audio SDK for FMOD 85.0](https://developers.meta.com/vr/downloads/package/meta-xr-audio-sdk-fmod/). In Unity Build Profiles select Windows x64, include only `Facility.unity`, and build as `Facility.exe`. Copy the SDK file `FMOD/x64/MetaXRAudioFMOD.dll` into `Facility_Data/Plugins/x86_64/` under the name `libMetaXRAudioFMOD.dll`, matching the plugin name configured in FMOD. Include the SDK license and Windows third-party notices and distribute the entire build directory.
+
+  The Windows release uses Direct3D 11 with the BitBlt presentation model. When preparing a Windows Build Profile, retain the project's graphics API and swap-chain settings.
+
+### Windows graphics troubleshooting
+
+The [Windows diagnostic launcher](Tools/Windows/Facility-Test-Windows.bat) can start the player in a window and write a local diagnostic log. Copy it alongside `Facility.exe` and select **2** to use the executable's default graphics settings. The Direct3D 12 comparison is intended for older diagnostic builds that include that graphics API.
 
 The Unity verification entry point is `HorrorAudio.Editor.VerifyFacility.Run`. It exercises the listening task, campaign progression, and audio before building the macOS player. Run the analysis checks from the repository root with:
 
