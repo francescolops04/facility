@@ -36,6 +36,12 @@ Choose **Listening study** and enter an order from 1 to 8. **Start practice and 
 - **macOS:** use **Horror Audio → Crea app per Mac**. The application is written to `Builds/HorrorAudio.app`. The build command applies an ad hoc local signature. Distribution through Gatekeeper without a manual approval requires Developer ID signing and Apple notarization.
 - **Windows x64:** install the Windows Build Support (Mono) module for the same Unity editor version. Download and extract [Meta XR Audio SDK for FMOD 85.0](https://developers.meta.com/vr/downloads/package/meta-xr-audio-sdk-fmod/). In Unity Build Profiles select Windows x64, include only `Facility.unity`, and build as `Facility.exe`. Copy the SDK file `FMOD/x64/MetaXRAudioFMOD.dll` into `Facility_Data/Plugins/x86_64/` under the name `libMetaXRAudioFMOD.dll`, matching the plugin name configured in FMOD. Include the SDK license and Windows third-party notices and distribute the entire build directory.
 
+  The Windows Player is configured to prefer **Direct3D 11**, with Direct3D 12 as fallback. If a Windows Build Profile overrides Player Settings, make sure Direct3D 11 is first in its graphics API list. This compatibility setting does not change macOS rendering.
+
+### Windows graphics troubleshooting
+
+For an existing or newly built Windows distribution, copy [`Tools/Windows/Facility-Test-Windows.bat`](Tools/Windows/Facility-Test-Windows.bat) into the extracted game directory, alongside `Facility.exe`. Run the batch file and select **1** for a windowed Direct3D 11 test. Select **2** for the build's default graphics API, or **4** for an explicit Direct3D 12 comparison if that API is included in the build. Select **3** to test Direct3D 11 with the PC quality level explicitly selected. The launcher checks the required audio files and stores the Player logs in a local `Facility-Diagnostica` folder. Choose **Play without sharing** while troubleshooting. No diagnostic data is uploaded by the launcher.
+
 The Unity verification entry point is `HorrorAudio.Editor.VerifyFacility.Run`. It exercises the listening task, campaign progression, and audio before building the macOS player. Run the analysis checks from the repository root with:
 
 ```sh
